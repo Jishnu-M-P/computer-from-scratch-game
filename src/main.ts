@@ -99,6 +99,7 @@ function renderFullAdder(app: HTMLElement) {
     renderRegister(app);
     renderCounter(app);
     renderProgramStore(app);
+    renderDecoder(app);
     panel.querySelector<HTMLInputElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-full')!.onclick = () => {
@@ -189,6 +190,7 @@ function renderRipple(app: HTMLElement) {
     renderRegister(app);
     renderCounter(app);
     renderProgramStore(app);
+    renderDecoder(app);
     panel.querySelector<HTMLElement>(key)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-ripple')!.onclick = () => {
@@ -207,6 +209,7 @@ function renderRipple(app: HTMLElement) {
     renderRegister(app);
     renderCounter(app);
     renderProgramStore(app);
+    renderDecoder(app);
     panel.querySelector<HTMLButtonElement>('#check-ripple')?.focus();
   };
 }
@@ -273,6 +276,7 @@ function renderRegister(app: HTMLElement) {
     renderRegister(app);
     renderCounter(app);
     renderProgramStore(app);
+    renderDecoder(app);
     panel.querySelector<HTMLElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#pulse-register')!.onclick = () => {
@@ -281,6 +285,7 @@ function renderRegister(app: HTMLElement) {
     renderRegister(app);
     renderCounter(app);
     renderProgramStore(app);
+    renderDecoder(app);
     panel.querySelector<HTMLButtonElement>('#pulse-register')?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#reset-register')!.onclick = () => {
@@ -289,6 +294,7 @@ function renderRegister(app: HTMLElement) {
     renderRegister(app);
     renderCounter(app);
     renderProgramStore(app);
+    renderDecoder(app);
     panel.querySelector<HTMLButtonElement>('#reset-register')?.focus();
   };
 }
@@ -443,6 +449,7 @@ function renderProgramStore(app: HTMLElement) {
 
   function refresh(selector: string) {
     renderProgramStore(app);
+    renderDecoder(app);
     panel?.querySelector<HTMLElement>(selector)?.focus();
   }
 
@@ -482,6 +489,85 @@ function renderProgramStore(app: HTMLElement) {
       ? 'All 2,048 single-column checks passed. The six-column check also passed.'
       : 'The six-column check failed. Compare the operation and data bit positions.';
     refresh('#store-check');
+  };
+}
+
+function decodeControl(word: number, accumulator: number, detectorMask = 15) {
+  const high = Boolean(word & 32);
+  const low = Boolean(word & 16);
+  const load = !high && !low;
+  const add = !high && low;
+  const jnz = high && !low;
+  const halt = high && low;
+  const nonzero = Boolean(accumulator & detectorMask);
+  return { load, add, jnz, halt, nonzero, jump: jnz && nonzero, target: word & 7 };
+}
+
+let decoderValue = 8;
+let detectorMask = 1;
+let decoderFeedback = '';
+
+function renderDecoder(app: HTMLElement) {
+  const panel = app.querySelector<HTMLElement>('#decoder');
+  if (!panel) return;
+  panel.hidden = !carryWires.every(Boolean) || !links.every(Boolean);
+  if (panel.hidden) return;
+
+  const word = readWord(programRows, readAddress, swapAddressWires);
+  const flags = decodeControl(word, decoderValue, detectorMask);
+  const operations = [['LOAD', flags.load], ['ADD', flags.add], ['JNZ', flags.jnz], ['HALT', flags.halt]] as const;
+
+  panel.innerHTML = `
+    <h2>Choose an action</h2>
+    <p>The two operation bits from the row reader select one action. JNZ takes its jump only when at least one accumulator lamp is on.</p>
+    <p>Word from the row reader: <code>${word.toString(2).padStart(6, '0')}</code>.</p>
+    <label>Practice accumulator
+      <select id="decoder-value">${Array.from({ length: 16 }, (_, value) =>
+        `<option value="${value}" ${value === decoderValue ? 'selected' : ''}>${value.toString(2).padStart(4, '0')} (${value})</option>`).join('')}</select>
+    </label>
+    <fieldset><legend>Lamp inputs wired to the nonzero detector</legend>
+      ${weights.map(weight => `<label><input type="checkbox" data-detector-weight="${weight}" ${detectorMask & weight ? 'checked' : ''}> Weight ${weight} </label>`).join('')}
+    </fieldset>
+    <p>${operations.map(([name, active]) => `${name} ${Number(active)}`).join(' · ')}.</p>
+    <p>Nonzero: ${Number(flags.nonzero)}. ${flags.jnz ? flags.jump ? `Jump to row ${flags.target}.` : 'Continue to the next row.' : 'Jump signal is off.'}</p>
+    <button class="quiet" id="decoder-check">Test action signals</button>
+    <p role="status">${decoderFeedback}</p>`;
+
+  function refresh(selector: string) {
+    renderDecoder(app);
+    panel?.querySelector<HTMLElement>(selector)?.focus();
+  }
+
+  panel.onchange = (event) => {
+    const control = event.target;
+    decoderFeedback = '';
+    if (control instanceof HTMLSelectElement && control.id === 'decoder-value') {
+      decoderValue = Number(control.value);
+      refresh('#decoder-value');
+    } else if (control instanceof HTMLInputElement && control.dataset.detectorWeight !== undefined) {
+      const weight = Number(control.dataset.detectorWeight);
+      detectorMask ^= weight;
+      refresh(`[data-detector-weight="${weight}"]`);
+    }
+  };
+
+  panel.querySelector<HTMLButtonElement>('#decoder-check')!.onclick = () => {
+    for (let word = 0; word < 64; word++) {
+      const operation = Math.floor(word / 16);
+      for (let value = 0; value < 16; value++) {
+        const result = decodeControl(word, value, detectorMask);
+        const signals = [result.load, result.add, result.jnz, result.halt];
+        if (signals.every((signal, index) => signal === (operation === index)) &&
+            result.nonzero === (value > 0) && result.jump === (operation === 2 && value > 0) &&
+            result.target === word % 8) continue;
+        decoderValue = value;
+        decoderFeedback = `Test failed for word ${word.toString(2).padStart(6, '0')} with accumulator ${value.toString(2).padStart(4, '0')}. Check which lamps reach the nonzero detector.`;
+        refresh('#decoder-check');
+        return;
+      }
+    }
+    decoderFeedback = 'All 1,024 word and accumulator combinations pass.';
+    refresh('#decoder-check');
   };
 }
 
@@ -529,7 +615,7 @@ function render() {
       </section>
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
-      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section>' : ''}
+      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section>' : ''}
       <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
@@ -538,6 +624,7 @@ function render() {
   renderRegister(app);
   renderCounter(app);
   renderProgramStore(app);
+  renderDecoder(app);
   app.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach(btn => btn.onclick = () => {
     const i = Number(btn.dataset.arrival) as 0 | 1; arrivals[i] = arrivals[i] ? 0 : 1;
     notice = 'Input changed. Watch both output lamps respond.'; noticeKind = 'info'; render();
