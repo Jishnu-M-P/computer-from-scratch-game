@@ -4,34 +4,53 @@
 
 A storm has cut the radio link across a river. The ferry crew can still see four lamps on the workshop roof. Start with a switch and a lamp. By the last crossing, the computer you built will run a countdown. Then the crew will change the job, and you will change only the program.
 
-**Stage — first playable prototype.** The first three missions are implemented as a static browser game. *Four Lamps* is the working title.
+**Current stage — first playable lesson.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser.
 
-## What the player builds
+## Run it
+
+Requires Node.js 20 or later.
+
+```sh
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite. To make a production build, run `npm run build`; to serve that build locally, run `npm run preview`.
+
+## First lesson
+
+1. Toggle Shed A and Shed B to create arrivals.
+2. Select a logic part and connect it to ONES or TWOS.
+3. Use **Test the circuit** to check all four possible input pairs.
+4. If a case fails, the game selects the first failing pair and shows the observed and expected outputs.
+5. Connect XOR to ONES and AND to TWOS to certify the half adder. The lesson and circuit save locally.
+
+Open **Field guide** to see why two outputs are needed. Use **Reset board** to clear the local lesson state.
+
+## Campaign goal
 
 | At the bench | What it teaches | What carries forward |
 | --- | --- | --- |
 | Count crates arriving at two sheds, even when they arrive together. | Why one bit cannot show three different totals. | A half adder with a sum and a carry. |
 | Add two four-bit counts and hold the total after the switches change. | How carry travels and why a clock edge matters. | A reusable adder and a register. |
 | Make eight rows of switches select one another. | How an address chooses an instruction and how a branch changes the order. | A program store, counter and control circuit. |
-| Run a countdown, find a bad jump and load a different job. | How the same wiring can perform different tasks. | A four-bit computer the player can open and inspect down to the switches. |
+| Run a countdown, find a bad jump and load a different job. | How the same wiring can perform different tasks. | A four-bit computer the player can inspect down to the switches. |
 
-The game keeps the actual circuit behind each part the player earns. A wrong answer can be traced through that circuit to a wire, a stored bit or a program row.
+A wrong answer should be traced through the actual circuit to a wire, a stored bit or a program row.
 
-## Start here
+## Design documents
 
-| If you are deciding… | Read |
-| --- | --- |
-| What to build first and when to move on | [Implementation plan](docs/implementation-plan.md) |
-| How a turn feels and how to help a stuck player | [Game design and first playable session](docs/game-design.md) |
-| What each mission teaches and unlocks | [Campaign and learning map](docs/campaign.md) |
-| What a wire, clock edge and instruction mean | [Machine specification](docs/machine.md) |
-| Where the code will live and which parts may depend on each other | [Architecture and future folders](docs/architecture.md#planned-folder-structure) |
-| How to check the machine and the learning experience | [Verification and playtests](docs/verification.md) |
+The original project plan remains the target for future implementation:
 
-## Two milestones worth distinguishing
+- [Implementation plan](docs/implementation-plan.md)
+- [Game design and first playable session](docs/game-design.md)
+- [Campaign and learning map](docs/campaign.md)
+- [Machine specification](docs/machine.md)
+- [Architecture and future folders](docs/architecture.md)
+- [Verification and playtests](docs/verification.md)
 
-**First playable session.** A beginner can fix a board that counts two simultaneous arrivals as one, test all four input pairs, save the part and use it again after reopening the game. This is the first test of whether the game teaches anything.
+The [companion watchlist](https://github.com/Jishnu-M-P/computer-from-scratch) provides optional background. The game should remain playable with the videos closed.
 
-**First complete campaign.** On the same wiring, the player counts down from three, adds three and five, then programs a new task without a wiring diagram. The machine has a four-bit accumulator and an eight-row program store. Its two basic logic parts are a controlled switch and a bit that remembers a value on a clock edge.
+## Current limits
 
-The [companion watchlist](https://github.com/Jishnu-M-P/computer-from-scratch) provides optional background. The final switch-programmed exercise in the original guide inspired the machine. The game must be playable with the videos closed.
+This is an opening lesson prototype, not the complete campaign. It currently has a single board, four selectable parts and browser-local progress. The reusable part editor, multi-bit adder, clocked storage, eight-row program store, assembled computer, later missions, portable saves and accessibility/playtest evidence are still future work.
