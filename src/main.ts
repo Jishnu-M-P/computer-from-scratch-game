@@ -128,4 +128,17 @@ function render() {
     progress = { ...defaults, wires: {} }; arrivals = [0,0]; save(); notice = 'Board reset. Your lesson starts fresh.'; noticeKind = 'info'; render();
   };
 }
+
+const keyboardParts: Part[] = ['wire', 'or', 'xor', 'and'];
+document.addEventListener('keydown', (event) => {
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+  const index = Number(event.key) - 1;
+  if (index >= 0 && index < keyboardParts.length) {
+    document.querySelector<HTMLButtonElement>(`[data-part="${keyboardParts[index] }"]`)?.click();
+    return;
+  }
+  if (event.key === 'Enter') {
+    document.querySelector<HTMLButtonElement>('#check')?.click();
+  }
+});
 render();
