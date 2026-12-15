@@ -74,6 +74,8 @@ function renderFullAdder(app: HTMLElement) {
   const panel = app.querySelector<HTMLElement>('#full-adder');
   if (!panel) return;
   const { first, second, carry } = fullAdder(fullInputs);
+  const inspectOpen = panel.querySelector<HTMLDetailsElement>('#full-inspect')?.open ?? false;
+  const part = certifiedHalfAdder ?? referenceHalfAdder;
   panel.innerHTML = `
     <h2>One more from next door</h2>
     <p>Two copies of your certified half adder are installed. Editing the original draft leaves these copies wired as verified. The first adds A and B. The second adds its sum to Carry in. Connect the carry outputs to the OR gate.</p>
@@ -86,6 +88,15 @@ function renderFullAdder(app: HTMLElement) {
         `<label><input type="checkbox" data-carry-wire="${i}" ${carryWires[i] ? 'checked' : ''}> Half adder ${i + 1} carry (${part.carry}) </label>`).join('')}
     </fieldset>
     <p>First half adder sum: ${first.sum}. Output lamps: TWOS ${carry}, ONES ${second.sum}.</p>
+    <details id="full-inspect" ${inspectOpen ? 'open' : ''}>
+      <summary>Inspect both half adders</summary>
+      <p>Each copy uses ${part.sum.toUpperCase()} for sum and ${part.carry.toUpperCase()} for carry.</p>
+      <ul>
+        <li>First copy receives A = ${fullInputs[0]} and B = ${fullInputs[1]}. Its sum ${first.sum} feeds the second copy.</li>
+        <li>Second copy receives ${first.sum} and Carry in = ${fullInputs[2]}. Its sum ${second.sum} feeds ONES.</li>
+        <li>The OR gate receives ${carryWires[0] ? first.carry : 'no signal'} from the first copy and ${carryWires[1] ? second.carry : 'no signal'} from the second. Its output ${carry} feeds TWOS.</li>
+      </ul>
+    </details>
     <button class="quiet" id="check-full">Test all eight inputs</button>
     <p role="status">${fullFeedback}</p>`;
   panel.onchange = (event) => {
@@ -119,11 +130,16 @@ function renderFullAdder(app: HTMLElement) {
     for (let i = 0; i < 8; i++) {
       const inputs: [Bit, Bit, Bit] = [(i >> 2) as Bit, ((i >> 1) & 1) as Bit, (i & 1) as Bit];
       const expected = inputs[0] + inputs[1] + inputs[2];
-      const { second, carry } = fullAdder(inputs);
+      const { first, second, carry } = fullAdder(inputs);
       const actual = carry * 2 + second.sum;
       if (actual === expected) continue;
       fullInputs = inputs;
-      fullFeedback = `A=${inputs[0]}, B=${inputs[1]}, Carry in=${inputs[2]}: lamps count ${actual}, expected ${expected}. Trace the two carry wires.`;
+      const missing = [first, second].flatMap((part, index) =>
+        part.carry === 1 && !carryWires[index] ? [String(index + 1)] : []);
+      const hint = missing.length
+        ? `Check the carry connection from half adder ${missing.join(' and ')} to OR.`
+        : 'Inspect both half adders to trace the signals.';
+      fullFeedback = `A=${inputs[0]}, B=${inputs[1]}, Carry in=${inputs[2]}: lamps count ${actual}, expected ${expected}. ${hint}`;
       break;
     }
     renderFullAdder(app);
