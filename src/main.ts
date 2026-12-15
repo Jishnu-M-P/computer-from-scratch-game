@@ -54,10 +54,10 @@ try {
 let fullInputs: [Bit, Bit, Bit] = [0, 0, 0];
 let fullFeedback = '';
 
-function fullAdder([a, b, incoming]: [Bit, Bit, Bit]) {
+function fullAdder([a, b, incoming]: [Bit, Bit, Bit], wires = carryWires) {
   const first = evaluateHalfAdder('xor', 'and', a, b);
   const second = evaluateHalfAdder('xor', 'and', first.sum, incoming);
-  const carry = Number((carryWires[0] && first.carry) || (carryWires[1] && second.carry));
+  const carry: Bit = (wires[0] && first.carry) || (wires[1] && second.carry) ? 1 : 0;
   return { first, second, carry };
 }
 
@@ -95,6 +95,7 @@ function renderFullAdder(app: HTMLElement) {
       ? `[data-full-input="${control.dataset.fullInput}"]`
       : `[data-carry-wire="${control.dataset.carryWire}"]`;
     renderFullAdder(app);
+    renderRipple(app);
     panel.querySelector<HTMLInputElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-full')!.onclick = () => {
@@ -111,6 +112,93 @@ function renderFullAdder(app: HTMLElement) {
     }
     renderFullAdder(app);
     panel.querySelector<HTMLButtonElement>('#check-full')?.focus();
+  };
+}
+
+const weights = [1, 2, 4, 8];
+const rippleKey = 'four-lamps.ripple.v1';
+let links = [true, false, true];
+try {
+  const saved: unknown = JSON.parse(localStorage.getItem(rippleKey) ?? 'null');
+  if (Array.isArray(saved) && saved.length === 3 && saved.every(v => typeof v === 'boolean')) {
+    links = saved;
+  }
+} catch { /* Keep the starter wiring. */ }
+
+let operands: [number, number] = [3, 5];
+let rippleFeedback = '';
+
+function ripple(a: number, b: number) {
+  let carry: Bit = 0;
+  let sum = 0;
+  const columns = weights.map((weight, index) => {
+    const left: Bit = a & weight ? 1 : 0;
+    const right: Bit = b & weight ? 1 : 0;
+    const incoming: Bit = index > 0 && links[index - 1] ? carry : 0;
+    const stage = fullAdder([left, right, incoming], [true, true]);
+    carry = stage.carry;
+    sum += weight * stage.second.sum;
+    return { left, right, incoming, carry, bit: stage.second.sum };
+  });
+  return { columns, sum, carry };
+}
+
+function renderRipple(app: HTMLElement) {
+  const panel = app.querySelector<HTMLElement>('#ripple');
+  if (!panel) return;
+  panel.hidden = !carryWires.every(Boolean);
+  if (panel.hidden) return;
+
+  const { columns, sum, carry } = ripple(...operands);
+  panel.innerHTML = `
+    <h2>Four lamps</h2>
+    <p>Chain four full adders from weight 1 to weight 8. Each carry becomes the next column’s carry in. The extra carry is worth 16.</p>
+    ${operands.map((value, index) => `<label>${index === 0 ? 'A' : 'B'}
+      <select data-operand="${index}">${Array.from({ length: 16 }, (_, n) =>
+        `<option value="${n}" ${n === value ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join(' ')}
+    <div class="guide">
+      <table><caption>Live signals, starting at weight 1</caption>
+      <thead><tr><th scope="col">Weight</th>${weights.map(weight => `<th scope="col">${weight}</th>`).join('')}</tr></thead>
+      <tbody>${([['left', 'A'], ['right', 'B'], ['incoming', 'Carry in'], ['bit', 'Lamp'], ['carry', 'Carry out']] as const)
+        .map(([key, label]) => `<tr><th scope="row">${label}</th>${columns.map(column => `<td>${column[key]}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    </div>
+    <fieldset><legend>Connect carries between columns</legend>
+      ${links.map((connected, i) => `<label><input type="checkbox" data-ripple-link="${i}" ${connected ? 'checked' : ''}> ${weights[i]} to ${weights[i + 1]} </label>`).join('')}
+    </fieldset>
+    <p>Four lamps show ${sum}. Extra carry: ${carry}. Total: ${sum + 16 * carry}.</p>
+    <button class="quiet" id="check-ripple">Test all 256 pairs</button>
+    <p role="status">${rippleFeedback}</p>`;
+
+  panel.onchange = (event) => {
+    const control = event.target;
+    rippleFeedback = '';
+    let key: string;
+    if (control instanceof HTMLSelectElement && control.dataset.operand !== undefined) {
+      key = `[data-operand="${control.dataset.operand}"]`;
+      operands[Number(control.dataset.operand)] = Number(control.value);
+    } else if (control instanceof HTMLInputElement && control.dataset.rippleLink !== undefined) {
+      key = `[data-ripple-link="${control.dataset.rippleLink}"]`;
+      links[Number(control.dataset.rippleLink)] = control.checked;
+      try { localStorage.setItem(rippleKey, JSON.stringify(links)); }
+      catch { rippleFeedback = 'Your wiring could not be saved on this device.'; }
+    } else return;
+    renderRipple(app);
+    panel.querySelector<HTMLElement>(key)?.focus();
+  };
+  panel.querySelector<HTMLButtonElement>('#check-ripple')!.onclick = () => {
+    rippleFeedback = 'All 256 pairs pass. Try 15 + 1 and 0 + 0 to compare the extra carry.';
+    for (let pair = 0; pair < 256; pair++) {
+      const a = pair >> 4;
+      const b = pair & 15;
+      const result = ripple(a, b);
+      const actual = result.sum + 16 * result.carry;
+      if (actual === a + b) continue;
+      operands = [a, b];
+      rippleFeedback = `${a} + ${b} shows ${actual}, expected ${a + b}. Follow the carry out of each column to the next carry in.`;
+      break;
+    }
+    renderRipple(app);
+    panel.querySelector<HTMLButtonElement>('#check-ripple')?.focus();
   };
 }
 
@@ -158,11 +246,12 @@ function render() {
       </section>
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
-      ${progress.solved ? '<section id="full-adder" class="build panel"></section>' : ''}
+      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section>' : ''}
       <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
   renderFullAdder(app);
+  renderRipple(app);
   app.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach(btn => btn.onclick = () => {
     const i = Number(btn.dataset.arrival) as 0 | 1; arrivals[i] = arrivals[i] ? 0 : 1;
     notice = 'Input changed. Watch both output lamps respond.'; noticeKind = 'info'; render();
@@ -204,7 +293,7 @@ function render() {
 
 const keyboardParts: Part[] = ['wire', 'or', 'xor', 'and'];
 document.addEventListener('keydown', (event) => {
-  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
   const index = Number(event.key) - 1;
   if (index >= 0 && index < keyboardParts.length) {
     document.querySelector<HTMLButtonElement>(`[data-part="${keyboardParts[index] }"]`)?.click();
