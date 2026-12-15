@@ -36,7 +36,7 @@ let notice = 'Choose a part, then connect the inputs and outputs.';
 let noticeKind: 'info' | 'success' | 'error' = 'info';
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(progress)); }
+  try { saveWorkshop(); }
   catch { notice = 'Browser storage is unavailable. Your current work will last until this tab closes.'; noticeKind = 'error'; }
 }
 function value(port: 'sum' | 'carry', a: Bit, b: Bit): Bit {
@@ -88,7 +88,7 @@ function renderFullAdder(app: HTMLElement) {
     } else if (control.dataset.carryWire !== undefined) {
       carryWires[Number(control.dataset.carryWire)] = control.checked;
       fullFeedback = '';
-      try { localStorage.setItem('four-lamps.full-adder.v1', JSON.stringify(carryWires)); }
+      try { saveWorkshop(); }
       catch { fullFeedback = 'Your wiring could not be saved on this device.'; }
     }
     const selector = control.dataset.fullInput !== undefined
@@ -186,7 +186,7 @@ function renderRipple(app: HTMLElement) {
     } else if (control instanceof HTMLInputElement && control.dataset.rippleLink !== undefined) {
       key = `[data-ripple-link="${control.dataset.rippleLink}"]`;
       links[Number(control.dataset.rippleLink)] = control.checked;
-      try { localStorage.setItem(rippleKey, JSON.stringify(links)); }
+      try { saveWorkshop(); }
       catch { rippleFeedback = 'Your wiring could not be saved on this device.'; }
     } else return;
     renderRipple(app);
@@ -488,7 +488,7 @@ function renderProgramStore(app: HTMLElement) {
       const column = Number(control.dataset.storeColumn);
       programRows[index] ^= rowMasks[column];
       restartCpu();
-      try { localStorage.setItem(rowStoreKey, JSON.stringify(programRows)); }
+      try { saveWorkshop(); }
       catch { storeFeedback = 'The switches could not be saved on this device.'; }
       refresh(`[data-store-row="${index}"][data-store-column="${column}"]`);
     }
@@ -916,6 +916,115 @@ function renderDispatch(app: HTMLElement) {
   };
 }
 
+type WorkshopSave = {
+  format: 'four-lamps-workshop';
+  version: 1;
+  progress: Progress;
+  carryWires: boolean[];
+  links: boolean[];
+  programRows: number[];
+};
+
+const workshopKey = 'four-lamps.workshop.v1';
+
+function parseWorkshop(raw: string): WorkshopSave | undefined {
+  if (raw.length > 16_384) return;
+  try {
+    const data = JSON.parse(raw);
+    if (data?.format !== 'four-lamps-workshop' || data.version !== 1) return;
+    const board = data.progress;
+    const isPart = (value: unknown): value is Part =>
+      typeof value === 'string' && Object.hasOwn(partInfo, value);
+    if (board?.version !== 1 || typeof board.solved !== 'boolean' || !isPart(board.selected) ||
+        !board.wires || typeof board.wires !== 'object' || Array.isArray(board.wires)) return;
+    const wires: Progress['wires'] = {};
+    for (const [port, part] of Object.entries(board.wires)) {
+      if (!['a', 'b', 'sum', 'carry'].includes(port) || !isPart(part)) return;
+      wires[port as Port] = part;
+    }
+
+    const flags = (value: unknown, length: number): value is boolean[] =>
+      Array.isArray(value) && value.length === length && value.every(bit => typeof bit === 'boolean');
+    if (!flags(data.carryWires, 2) || !flags(data.links, 3) ||
+        !Array.isArray(data.programRows) || data.programRows.length !== 8 ||
+        !data.programRows.every((word: unknown) =>
+          typeof word === 'number' && Number.isInteger(word) && word >= 0 && word < 64)) return;
+
+    return {
+      format: 'four-lamps-workshop', version: 1,
+      progress: { version: 1, solved: board.solved, selected: board.selected, wires },
+      carryWires: data.carryWires, links: data.links, programRows: data.programRows,
+    };
+  } catch {
+    return;
+  }
+}
+
+function workshopSnapshot(): WorkshopSave {
+  return { format: 'four-lamps-workshop', version: 1, progress, carryWires, links, programRows };
+}
+
+function saveWorkshop() {
+  localStorage.setItem(workshopKey, JSON.stringify(workshopSnapshot()));
+}
+
+function restoreWorkshop() {
+  try {
+    const raw = localStorage.getItem(workshopKey);
+    if (!raw) return;
+    const record = parseWorkshop(raw);
+    if (!record) {
+      backupStatus = 'The workshop save could not be read. Older local progress was loaded where available.';
+      return;
+    }
+    ({ progress, carryWires, links, programRows } = record);
+  } catch { /* The game can still run without browser storage. */ }
+}
+
+let backupStatus = '';
+
+function bindBackupControls(app: HTMLElement) {
+  const status = app.querySelector<HTMLElement>('#backup-status')!;
+  status.textContent = backupStatus;
+  app.querySelector<HTMLButtonElement>('#backup-export')!.onclick = () => {
+    const blob = new Blob([JSON.stringify(workshopSnapshot(), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const download = document.createElement('a');
+    download.href = url;
+    download.download = 'four-lamps-workshop.json';
+    download.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const input = app.querySelector<HTMLInputElement>('#backup-import')!;
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    function report(message: string) {
+      backupStatus = message;
+      const currentStatus = document.querySelector<HTMLElement>('#backup-status');
+      if (currentStatus) currentStatus.textContent = message;
+    }
+    let imported: WorkshopSave | undefined;
+    try {
+      if (file.size <= 16_384) imported = parseWorkshop(await file.text());
+    } catch { /* Report the file as unreadable below. */ }
+    if (!imported) {
+      report('Could not restore this file. Choose a valid Four Lamps workshop backup.');
+      return;
+    }
+    if (!confirm('Replace the saved boards and program switches with this backup?')) return;
+    try {
+      localStorage.setItem(workshopKey, JSON.stringify(imported));
+    } catch {
+      report('The backup could not be written. Your current workshop was kept.');
+      return;
+    }
+    location.reload();
+  };
+}
+
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
@@ -962,6 +1071,13 @@ function render() {
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
       ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section><section id="cpu" class="build panel" hidden></section><section id="countdown" class="build panel" hidden></section><section id="dispatch" class="build panel" hidden></section>' : ''}
       <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
+      <section class="build panel" aria-labelledby="backup-title">
+        <h2 id="backup-title">Workshop backup</h2>
+        <p>Download or restore the saved boards and program switches. Live registers, traces and practice progress reset on reload.</p>
+        <button class="quiet" id="backup-export">Download backup</button>
+        <p><label>Restore backup <input id="backup-import" type="file" accept=".json,application/json"></label></p>
+        <p id="backup-status" role="status"></p>
+      </section>
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
   renderFullAdder(app);
@@ -973,6 +1089,7 @@ function render() {
   renderCpu(app);
   renderCountdown(app);
   renderDispatch(app);
+  bindBackupControls(app);
   app.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach(btn => btn.onclick = () => {
     const i = Number(btn.dataset.arrival) as 0 | 1; arrivals[i] = arrivals[i] ? 0 : 1;
     notice = 'Input changed. Watch both output lamps respond.'; noticeKind = 'info'; render();
@@ -1024,4 +1141,5 @@ document.addEventListener('keydown', (event) => {
     document.querySelector<HTMLButtonElement>('#check')?.click();
   }
 });
+restoreWorkshop();
 render();
