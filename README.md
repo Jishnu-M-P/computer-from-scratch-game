@@ -4,7 +4,7 @@
 
 A storm has cut the radio link across a river. The ferry crew can still see four lamps on the workshop roof. Start with a switch and a lamp. By the last crossing, the computer you built will run a countdown. Then the crew will change the job, and you will change only the program.
 
-**Current stage — through the first programming mission.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
+**Current stage — through the final programming mission.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
 
 ## Run it
 
@@ -61,6 +61,10 @@ In **Close the loop**, connect accumulator write, the jump path, and the halt la
 
 In **Last three crossings**, enter a countdown in the program switches, connect the CPU wires, and capture the switch rows for practice. Step the intact board to record the eight-pulse reference, then step the diagnostic copy and compare where the address first differs. Restore the nonzero detector and repeat the trace to verify the repair. Both traces remain available during the session.
 
+## Final programming mission
+
+After verifying the countdown repair, open **A different manifest**. Lock the tested CPU wiring and use the switch board to write two programs. First load 3 and add 5. Then program a fresh dispatch that loads 4 and adds 3 twice. Each program must halt. The checker compares the ordered load, add and halt events and permits intervening jumps. Both jobs use the same frozen CPU wiring. Results are kept for the current session.
+
 ## Campaign goal
 
 | At the bench | What it teaches | What carries forward |
@@ -87,4 +91,4 @@ The [companion watchlist](https://github.com/Jishnu-M-P/computer-from-scratch) p
 
 ## Current limits
 
-The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, the final programming challenge, portable saves and accessibility/playtest evidence are still future work.
+The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, portable saves and accessibility/playtest evidence are still future work.
