@@ -4,7 +4,7 @@
 
 A storm has cut the radio link across a river. The ferry crew can still see four lamps on the workshop roof. Start with a switch and a lamp. By the last crossing, the computer you built will run a countdown. Then the crew will change the job, and you will change only the program.
 
-**Current stage — through instruction decoding.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
+**Current stage — through CPU integration.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
 
 ## Run it
 
@@ -53,6 +53,10 @@ In **Read a row**, edit the eight six-bit switch rows and use the manual address
 
 In **Choose an action**, the word from the row reader drives the LOAD, ADD, JNZ or HALT signal. Set the row’s operation bits to `10` to try JNZ. Compare accumulator values `0001` and `1000`, wire all four lamps to the detector, and use **Test action signals** to check every combination of instruction word and accumulator value. Practice detector wiring resets on reload.
 
+## Assemble and run the CPU
+
+In **Close the loop**, connect accumulator write, the jump path, and the halt latch. **Test wiring** runs a separate fixture without changing your switch rows. Edit the program in **Read a row**, then use **Step** or **Run up to 64 pulses**. The CPU uses the correct row reader wiring and its own three control connections. Editing a program switch or a CPU connection resets the CPU and keeps the last trace for comparison. Reload preserves the switches but clears the live CPU and traces.
+
 ## Campaign goal
 
 | At the bench | What it teaches | What carries forward |
@@ -79,4 +83,4 @@ The [companion watchlist](https://github.com/Jishnu-M-P/computer-from-scratch) p
 
 ## Current limits
 
-The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, assembled computer, later missions, portable saves and accessibility/playtest evidence are still future work.
+The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, guided programming missions, portable saves and accessibility/playtest evidence are still future work.
