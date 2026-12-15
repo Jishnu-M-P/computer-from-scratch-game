@@ -4,7 +4,7 @@
 
 A storm has cut the radio link across a river. The ferry crew can still see four lamps on the workshop roof. Start with a switch and a lamp. By the last crossing, the computer you built will run a countdown. Then the crew will change the job, and you will change only the program.
 
-**Current stage — through program memory.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
+**Current stage — through instruction decoding.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
 
 ## Run it
 
@@ -49,6 +49,10 @@ In **Next row**, pulse the three-bit counter to advance, hold or jump to any of 
 
 In **Read a row**, edit the eight six-bit switch rows and use the manual address to see which row reaches the output. Repair the swapped address wires and run **Test row reader**. The six switches are ordered as two operation bits followed by four data bits. Edits to the switch rows survive reload; the practice address wiring resets.
 
+## Instruction decoder
+
+In **Choose an action**, the word from the row reader drives the LOAD, ADD, JNZ or HALT signal. Set the row’s operation bits to `10` to try JNZ. Compare accumulator values `0001` and `1000`, wire all four lamps to the detector, and use **Test action signals** to check every combination of instruction word and accumulator value. Practice detector wiring resets on reload.
+
 ## Campaign goal
 
 | At the bench | What it teaches | What carries forward |
@@ -75,4 +79,4 @@ The [companion watchlist](https://github.com/Jishnu-M-P/computer-from-scratch) p
 
 ## Current limits
 
-The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, instruction decoder, assembled computer, later missions, portable saves and accessibility/playtest evidence are still future work.
+The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, assembled computer, later missions, portable saves and accessibility/playtest evidence are still future work.
