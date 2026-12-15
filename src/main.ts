@@ -1,7 +1,7 @@
 import './style.css';
+import { evaluateHalfAdder, type Bit, type Gate } from './circuit/halfAdder';
 
-type Bit = 0 | 1;
-type Part = 'wire' | 'or' | 'xor' | 'and';
+type Part = Gate;
 type Port = 'a' | 'b' | 'sum' | 'carry';
 type Progress = { version: 1; solved: boolean; selected: Part; wires: Partial<Record<Port, Part>> };
 
@@ -39,16 +39,9 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(progress)); }
   catch { notice = 'Browser storage is unavailable. Your current work will last until this tab closes.'; noticeKind = 'error'; }
 }
-function bit(part: Part, a: Bit, b: Bit): Bit {
-  if (part === 'wire') return a;
-  if (part === 'or') return (a | b) as Bit;
-  if (part === 'xor') return (a ^ b) as Bit;
-  return (a & b) as Bit;
-}
 function value(port: 'sum' | 'carry', a: Bit, b: Bit): Bit {
-  const p = progress.wires[port];
-  if (!p) return 0;
-  return p === 'wire' ? 0 : bit(p, a, b);
+  const result = evaluateHalfAdder(progress.wires.sum, progress.wires.carry, a, b);
+  return result[port];
 }
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
