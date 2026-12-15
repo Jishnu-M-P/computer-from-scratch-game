@@ -938,10 +938,14 @@ let dispatchFeedback = '';
 
 function renderDispatch(app: HTMLElement) {
   const panel = app.querySelector<HTMLElement>('#dispatch');
-  if (!panel) return;
+  if (!panel) {
+    updateLessonLinks(app);
+    return;
+  }
   const countdownPassed = faultRepaired && faultTrace.length === 8 &&
     faultTrace.every((state, index) => sameCpuState(state, countdownExpected[index]));
   panel.hidden = !carryWires.every(Boolean) || !links.every(Boolean) || (!countdownPassed && !frozenDispatchWires);
+  updateLessonLinks(app);
   if (panel.hidden) return;
   const job = dispatchJobs[completedDispatch.length];
   const eventList = (events: readonly string[]) => `<ol>${events.map(event => `<li>${event}</li>`).join('')}</ol>`;
@@ -1309,6 +1313,14 @@ function renderContact(app: HTMLElement) {
   };
 }
 
+function updateLessonLinks(app: HTMLElement) {
+  app.querySelectorAll<HTMLAnchorElement>('[data-lesson-link]').forEach(link => {
+    const section = document.getElementById(link.hash.slice(1));
+    link.hidden = !section || section.hidden;
+    link.onclick = () => section?.focus({ preventScroll: true });
+  });
+}
+
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
@@ -1333,9 +1345,25 @@ function render() {
         <h1>Two sheds.<br><em>One tally.</em></h1>
         <p class="lede">Crates can arrive at either shed—or both at once. Build a circuit that counts them without losing an arrival.</p>
       </section>
-      <section id="one-light" class="scene panel"></section>
-      <section id="controlled-contact" class="build panel"></section>
-      <section class="scene panel" aria-label="Two shed input controls">
+      <nav class="build panel lesson-links" aria-label="Workshop lessons">
+        <h2>Jump to a lesson</h2>
+        <a data-lesson-link href="#one-light">One light</a>
+        <a data-lesson-link href="#controlled-contact">Controlled contacts</a>
+        <a data-lesson-link href="#two-sheds">Half adder</a>
+        <a data-lesson-link href="#full-adder">Full adder</a>
+        <a data-lesson-link href="#ripple">Four-bit addition</a>
+        <a data-lesson-link href="#register">Register</a>
+        <a data-lesson-link href="#counter">Program counter</a>
+        <a data-lesson-link href="#program-store">Program switches</a>
+        <a data-lesson-link href="#decoder">Instruction decoder</a>
+        <a data-lesson-link href="#cpu">CPU</a>
+        <a data-lesson-link href="#countdown">Countdown</a>
+        <a data-lesson-link href="#dispatch">Final dispatch</a>
+        <a data-lesson-link href="#workshop-backup">Workshop backup</a>
+      </nav>
+      <section id="one-light" tabindex="-1" class="scene panel"></section>
+      <section id="controlled-contact" tabindex="-1" class="build panel"></section>
+      <section id="two-sheds" tabindex="-1" class="scene panel" aria-label="Two shed input controls">
         <div class="scene-head"><div><span class="step">01 / THE ARRIVALS</span><h2>What came in?</h2></div><button class="quiet" id="random">↻ Surprise me</button></div>
         <div class="sheds">
           <button class="shed ${arrivals[0] ? 'active' : ''}" data-arrival="0" aria-pressed="${Boolean(arrivals[0])}">
@@ -1368,9 +1396,9 @@ function render() {
       </section>
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. ${progress.wires.sum === certifiedHalfAdder?.sum && progress.wires.carry === certifiedHalfAdder?.carry ? 'The draft matches the saved part.' : 'The draft has changed. The full adder still uses the saved part.'}</p><button class="quiet" id="restore-half-adder">Copy certified wiring to draft</button></div></section>` : ''}
-      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section><section id="cpu" class="build panel" hidden></section><section id="countdown" class="build panel" hidden></section><section id="dispatch" class="build panel" hidden></section>' : ''}
+      ${progress.solved ? '<section id="full-adder" tabindex="-1" class="build panel"></section><section id="ripple" tabindex="-1" class="build panel" hidden></section><section id="register" tabindex="-1" class="build panel" hidden></section><section id="counter" tabindex="-1" class="build panel" hidden></section><section id="program-store" tabindex="-1" class="build panel" hidden></section><section id="decoder" tabindex="-1" class="build panel" hidden></section><section id="cpu" tabindex="-1" class="build panel" hidden></section><section id="countdown" tabindex="-1" class="build panel" hidden></section><section id="dispatch" tabindex="-1" class="build panel" hidden></section>' : ''}
       <details id="field-guide" class="learn panel" ${guideOpen ? 'open' : ''}><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
-      <section class="build panel" aria-labelledby="backup-title">
+      <section id="workshop-backup" tabindex="-1" class="build panel" aria-labelledby="backup-title">
         <h2 id="backup-title">Workshop backup</h2>
         <p>Download or restore the saved boards and program switches. Completed countdown and dispatch jobs are included. Live registers and unfinished practice reset on reload.</p>
         <button class="quiet" id="backup-export">Download backup</button>
