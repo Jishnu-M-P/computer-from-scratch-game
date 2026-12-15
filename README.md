@@ -17,6 +17,8 @@ npm run dev
 
 Open the local URL printed by Vite. To make a production build, run `npm run build`; to serve that build locally, run `npm run preview`.
 
+Use **Jump to a lesson** near the top of the workshop to return to any available lesson or to the backup controls. Links appear as lessons unlock.
+
 ## One light
 
 Connect the shed switch output to the roof lamp input. Flip the switch, then unplug the wire to compare an off signal with a missing signal. This practice board resets on reload.
