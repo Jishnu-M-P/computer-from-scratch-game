@@ -25,6 +25,8 @@ Open the local URL printed by Vite. To make a production build, run `npm run bui
 4. If a case fails, the game selects the first failing pair and shows the observed and expected outputs.
 5. Connect XOR to ONES and AND to TWOS to certify the half adder. The lesson and circuit save locally.
 
+Keyboard users can press `1`–`4` to select Wire, OR, XOR, or AND, then `Enter` to test the circuit.
+
 Open **Field guide** to see why two outputs are needed. Use **Reset board** to clear the local lesson state.
 
 ## Campaign goal
