@@ -30,7 +30,11 @@ function loadProgress(): Progress {
   } catch { return defaults; }
 }
 
+type HalfAdderPart = { sum: 'xor'; carry: 'and' };
+const referenceHalfAdder: HalfAdderPart = { sum: 'xor', carry: 'and' };
+
 let progress = loadProgress();
+let certifiedHalfAdder: HalfAdderPart | undefined = progress.solved ? referenceHalfAdder : undefined;
 let arrivals: [Bit, Bit] = [0, 0];
 let notice = 'Choose a part, then connect the inputs and outputs.';
 let noticeKind: 'info' | 'success' | 'error' = 'info';
@@ -58,8 +62,10 @@ let fullInputs: [Bit, Bit, Bit] = [0, 0, 0];
 let fullFeedback = '';
 
 function fullAdder([a, b, incoming]: [Bit, Bit, Bit], wires = carryWires) {
-  const first = evaluateHalfAdder('xor', 'and', a, b);
-  const second = evaluateHalfAdder('xor', 'and', first.sum, incoming);
+  // The reference part also supports replay while a workshop backup is being validated.
+  const part = certifiedHalfAdder ?? referenceHalfAdder;
+  const first = evaluateHalfAdder(part.sum, part.carry, a, b);
+  const second = evaluateHalfAdder(part.sum, part.carry, first.sum, incoming);
   const carry: Bit = (wires[0] && first.carry) || (wires[1] && second.carry) ? 1 : 0;
   return { first, second, carry };
 }
@@ -70,7 +76,7 @@ function renderFullAdder(app: HTMLElement) {
   const { first, second, carry } = fullAdder(fullInputs);
   panel.innerHTML = `
     <h2>One more from next door</h2>
-    <p>Your certified half adder is installed twice. The first adds A and B. The second adds its sum to Carry in. Connect the carry outputs to the OR gate.</p>
+    <p>Two copies of your certified half adder are installed. Editing the original draft leaves these copies wired as verified. The first adds A and B. The second adds its sum to Carry in. Connect the carry outputs to the OR gate.</p>
     <fieldset><legend>Inputs</legend>
       ${['A', 'B', 'Carry in'].map((label, i) =>
         `<label><input type="checkbox" data-full-input="${i}" ${fullInputs[i] ? 'checked' : ''}> ${label} </label>`).join('')}
@@ -985,6 +991,7 @@ type WorkshopSave = {
   countdown?: number[];
   dispatch?: number[][];
   contacts?: Partial<Record<ContactJob, ContactWiring>>;
+  halfAdder?: HalfAdderPart;
 };
 
 const workshopKey = 'four-lamps.workshop.v1';
@@ -1030,6 +1037,8 @@ function parseWorkshop(raw: string): WorkshopSave | undefined {
 
     return {
       countdown, dispatch, contacts: parseCertifiedContacts(data.contacts),
+      halfAdder: board.solved && (data.halfAdder === undefined ||
+        (data.halfAdder?.sum === 'xor' && data.halfAdder?.carry === 'and')) ? referenceHalfAdder : undefined,
       format: 'four-lamps-workshop', version: 1,
       progress: { version: 1, solved: board.solved, selected: board.selected, wires },
       carryWires: data.carryWires, links: data.links, programRows: data.programRows,
@@ -1040,7 +1049,7 @@ function parseWorkshop(raw: string): WorkshopSave | undefined {
 }
 
 function workshopSnapshot(): WorkshopSave {
-  return { format: 'four-lamps-workshop', version: 1, progress, carryWires, links, programRows, countdown: savedCountdown, dispatch: savedDispatchRows, contacts: certifiedContacts };
+  return { format: 'four-lamps-workshop', version: 1, progress, carryWires, links, programRows, countdown: savedCountdown, dispatch: savedDispatchRows, contacts: certifiedContacts, halfAdder: certifiedHalfAdder };
 }
 
 function saveWorkshop() {
@@ -1056,7 +1065,8 @@ function restoreWorkshop() {
       backupStatus = 'The workshop save could not be read. Older local progress was loaded where available.';
       return;
     }
-    ({ progress, carryWires, links, programRows } = record);
+    ({ progress, carryWires, links, programRows, halfAdder: certifiedHalfAdder } = record);
+    progress.solved = Boolean(certifiedHalfAdder);
     for (const job of ['empty', 'either'] as const) {
       const wiring = record.contacts?.[job];
       if (wiring) certifiedContacts[job] = wiring;
@@ -1395,12 +1405,18 @@ function render() {
       const expected = `TWOS ${failed[0] & failed[1]} · ONES ${failed[0] ^ failed[1]}`;
       notice = `First mismatch: A=${failed[0]}, B=${failed[1]}. Got ${got}; expected ${expected}. Try XOR for ONES and AND for TWOS.`; noticeKind = 'error';
     } else {
-      progress.solved = true; save(); notice = 'All four arrival pairs match the count. This half adder works.'; noticeKind = 'success';
+      const { sum, carry } = progress.wires;
+      if (sum === 'xor' && carry === 'and') certifiedHalfAdder = { sum, carry };
+      progress.solved = Boolean(certifiedHalfAdder);
+      notice = 'All four arrival pairs match the count. This half adder works.';
+      noticeKind = 'success';
+      save();
     }
     render();
   };
   app.querySelector<HTMLButtonElement>('#reset')!.onclick = () => {
     if (!confirm('Clear this board and its saved certificate?')) return;
+    certifiedHalfAdder = undefined;
     progress = { ...defaults, wires: {} }; arrivals = [0,0]; save(); notice = 'Board reset. Your lesson starts fresh.'; noticeKind = 'info'; render();
   };
 }
