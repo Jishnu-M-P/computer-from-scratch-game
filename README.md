@@ -55,7 +55,7 @@ In **Choose an action**, the word from the row reader drives the LOAD, ADD, JNZ 
 
 ## Assemble and run the CPU
 
-In **Close the loop**, connect accumulator write, the jump path, and the halt latch. **Test wiring** runs a separate fixture without changing your switch rows. Edit the program in **Read a row**, then use **Step** or **Run up to 64 pulses**. The CPU uses the correct row reader wiring and its own three control connections. Editing a program switch or a CPU connection resets the CPU and keeps the last trace for comparison. Reload preserves the switches but clears the live CPU and traces.
+In **Close the loop**, connect accumulator write, the jump path, and the halt latch. **Test wiring** runs a separate fixture without changing your switch rows. Edit the program in **Read a row**, then use **Step** for one pulse or **Run up to 64 pulses** to watch the machine advance. **Pause** stops on the last completed pulse. Step or Run again to continue from that state. The CPU uses the correct row reader wiring and its own three control connections. Editing a program switch or a CPU connection resets the CPU and keeps the last trace for comparison. Reload preserves the switches but clears the live CPU and traces.
 
 ## Countdown mission
 
