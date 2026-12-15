@@ -96,6 +96,7 @@ function renderFullAdder(app: HTMLElement) {
       : `[data-carry-wire="${control.dataset.carryWire}"]`;
     renderFullAdder(app);
     renderRipple(app);
+    renderRegister(app);
     panel.querySelector<HTMLInputElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-full')!.onclick = () => {
@@ -183,6 +184,7 @@ function renderRipple(app: HTMLElement) {
       catch { rippleFeedback = 'Your wiring could not be saved on this device.'; }
     } else return;
     renderRipple(app);
+    renderRegister(app);
     panel.querySelector<HTMLElement>(key)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-ripple')!.onclick = () => {
@@ -198,7 +200,84 @@ function renderRipple(app: HTMLElement) {
       break;
     }
     renderRipple(app);
+    renderRegister(app);
     panel.querySelector<HTMLButtonElement>('#check-ripple')?.focus();
+  };
+}
+
+type ClockMode = 'load' | 'hold' | 'series';
+
+function pulseRegister(previous: readonly Bit[], data: readonly Bit[], mode: ClockMode): Bit[] {
+  return previous.map((bit, i) => {
+    if (mode === 'hold') return bit;
+    if (mode === 'series' && i > 0) return previous[i - 1];
+    return data[i];
+  });
+}
+
+let register: Bit[] = [0, 0, 0, 0];
+let registerInput: Bit[] = [1, 0, 0, 0];
+let clockMode: ClockMode = 'hold';
+let clockMessage = '';
+
+function renderRegister(app: HTMLElement) {
+  const panel = app.querySelector<HTMLElement>('#register');
+  if (!panel) return;
+  panel.hidden = !carryWires.every(Boolean) || !links.every(Boolean);
+  if (panel.hidden) return;
+
+  const proposed = pulseRegister(register, registerInput, clockMode);
+  panel.innerHTML = `
+    <h2>Hold the count</h2>
+    <p>Start with bit 1. Choose Load, pulse the clock, then flip the input. The stored bit only changes on a pulse or reset.</p>
+    <label>Data path
+      <select id="clock-mode">
+        <option value="hold" ${clockMode === 'hold' ? 'selected' : ''}>Hold the stored bits</option>
+        <option value="load" ${clockMode === 'load' ? 'selected' : ''}>Load the input bits</option>
+        <option value="series" ${clockMode === 'series' ? 'selected' : ''}>Connect cells in series</option>
+      </select>
+    </label>
+    <div class="guide">
+      <table><caption>Register signals</caption>
+        <thead><tr><th scope="col">Signal</th>${weights.map(weight => `<th scope="col">${weight}</th>`).join('')}</tr></thead>
+        <tbody>
+          <tr><th scope="row">Input switches</th>${registerInput.map((bit, i) =>
+            `<td><input type="checkbox" aria-label="Input at weight ${weights[i]}" data-register-input="${i}" ${bit ? 'checked' : ''}>`).join('')}</tr>
+          <tr><th scope="row">Stored now</th>${register.map(bit => `<td>${bit}</td>`).join('')}</tr>
+          <tr><th scope="row">At next pulse</th>${proposed.map(bit => `<td>${bit}</td>`).join('')}</tr>
+        </tbody>
+      </table>
+    </div>
+    <button class="quiet" id="pulse-register">Pulse clock</button>
+    <button class="quiet" id="reset-register">Reset stored bits</button>
+    <p>Try Hold with the switches changing. For the series experiment, reset, turn on bit 1 and predict how many pulses it takes to reach bit 2.</p>
+    <p role="status">${clockMessage}</p>`;
+
+  panel.onchange = (event) => {
+    const control = event.target;
+    let selector: string;
+    if (control instanceof HTMLSelectElement && control.id === 'clock-mode') {
+      clockMode = control.value as ClockMode;
+      selector = '#clock-mode';
+    } else if (control instanceof HTMLInputElement && control.dataset.registerInput !== undefined) {
+      registerInput[Number(control.dataset.registerInput)] = control.checked ? 1 : 0;
+      selector = `[data-register-input="${control.dataset.registerInput}"]`;
+    } else return;
+    clockMessage = '';
+    renderRegister(app);
+    panel.querySelector<HTMLElement>(selector)?.focus();
+  };
+  panel.querySelector<HTMLButtonElement>('#pulse-register')!.onclick = () => {
+    register = pulseRegister(register, registerInput, clockMode);
+    clockMessage = `Stored bits from weight 1 through 8: ${register.join(', ')}.`;
+    renderRegister(app);
+    panel.querySelector<HTMLButtonElement>('#pulse-register')?.focus();
+  };
+  panel.querySelector<HTMLButtonElement>('#reset-register')!.onclick = () => {
+    register = [0, 0, 0, 0];
+    clockMessage = 'All stored bits reset to zero.';
+    renderRegister(app);
+    panel.querySelector<HTMLButtonElement>('#reset-register')?.focus();
   };
 }
 
@@ -246,12 +325,13 @@ function render() {
       </section>
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
-      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section>' : ''}
+      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section>' : ''}
       <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
   renderFullAdder(app);
   renderRipple(app);
+  renderRegister(app);
   app.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach(btn => btn.onclick = () => {
     const i = Number(btn.dataset.arrival) as 0 | 1; arrivals[i] = arrivals[i] ? 0 : 1;
     notice = 'Input changed. Watch both output lamps respond.'; noticeKind = 'info'; render();
