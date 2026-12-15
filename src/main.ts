@@ -1367,7 +1367,7 @@ function render() {
         <div class="notice ${noticeKind}" role="status" aria-live="polite"><span>${noticeKind === 'success' ? '✓' : noticeKind === 'error' ? '!' : '↳'}</span>${notice}</div>
       </section>
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
-      ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
+      ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. ${progress.wires.sum === certifiedHalfAdder?.sum && progress.wires.carry === certifiedHalfAdder?.carry ? 'The draft matches the saved part.' : 'The draft has changed. The full adder still uses the saved part.'}</p><button class="quiet" id="restore-half-adder">Copy certified wiring to draft</button></div></section>` : ''}
       ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section><section id="cpu" class="build panel" hidden></section><section id="countdown" class="build panel" hidden></section><section id="dispatch" class="build panel" hidden></section>' : ''}
       <details id="field-guide" class="learn panel" ${guideOpen ? 'open' : ''}><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <section class="build panel" aria-labelledby="backup-title">
@@ -1429,6 +1429,16 @@ function render() {
       save();
     }
     render();
+  };
+  const restoreHalfAdder = app.querySelector<HTMLButtonElement>('#restore-half-adder');
+  if (restoreHalfAdder) restoreHalfAdder.onclick = () => {
+    if (!certifiedHalfAdder) return;
+    progress.wires = { ...progress.wires, ...certifiedHalfAdder };
+    notice = 'Certified wiring copied to the draft. You can edit and test this copy.';
+    noticeKind = 'info';
+    save();
+    render();
+    app.querySelector<HTMLButtonElement>('#restore-half-adder')?.focus({ preventScroll: true });
   };
   app.querySelector<HTMLButtonElement>('#reset')!.onclick = () => {
     if (!confirm('Clear this board and its saved certificate?')) return;
