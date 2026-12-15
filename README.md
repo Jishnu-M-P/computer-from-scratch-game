@@ -4,7 +4,7 @@
 
 A storm has cut the radio link across a river. The ferry crew can still see four lamps on the workshop roof. Start with a switch and a lamp. By the last crossing, the computer you built will run a countdown. Then the crew will change the job, and you will change only the program.
 
-**Current stage — through the program counter.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
+**Current stage — through program memory.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
 
 ## Run it
 
@@ -45,6 +45,10 @@ Complete the carry wiring to open **Hold the count**. Use Load to capture the fo
 
 In **Next row**, pulse the three-bit counter to advance, hold or jump to any of eight addresses. Repair the missing weight-4 wire to stop the premature wrap from row 3 to row 0. **Test counter** checks all 80 transitions and displays the first failure. The counter and its practice wiring reset on reload.
 
+## Program store
+
+In **Read a row**, edit the eight six-bit switch rows and use the manual address to see which row reaches the output. Repair the swapped address wires and run **Test row reader**. The six switches are ordered as two operation bits followed by four data bits. Edits to the switch rows survive reload; the practice address wiring resets.
+
 ## Campaign goal
 
 | At the bench | What it teaches | What carries forward |
@@ -71,4 +75,4 @@ The [companion watchlist](https://github.com/Jishnu-M-P/computer-from-scratch) p
 
 ## Current limits
 
-The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, eight-row program store, assembled computer, later missions, portable saves and accessibility/playtest evidence are still future work.
+The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, instruction decoder, assembled computer, later missions, portable saves and accessibility/playtest evidence are still future work.
