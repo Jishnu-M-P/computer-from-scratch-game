@@ -97,6 +97,7 @@ function renderFullAdder(app: HTMLElement) {
     renderFullAdder(app);
     renderRipple(app);
     renderRegister(app);
+    renderCounter(app);
     panel.querySelector<HTMLInputElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-full')!.onclick = () => {
@@ -185,6 +186,7 @@ function renderRipple(app: HTMLElement) {
     } else return;
     renderRipple(app);
     renderRegister(app);
+    renderCounter(app);
     panel.querySelector<HTMLElement>(key)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-ripple')!.onclick = () => {
@@ -201,6 +203,7 @@ function renderRipple(app: HTMLElement) {
     }
     renderRipple(app);
     renderRegister(app);
+    renderCounter(app);
     panel.querySelector<HTMLButtonElement>('#check-ripple')?.focus();
   };
 }
@@ -265,19 +268,113 @@ function renderRegister(app: HTMLElement) {
     } else return;
     clockMessage = '';
     renderRegister(app);
+    renderCounter(app);
     panel.querySelector<HTMLElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#pulse-register')!.onclick = () => {
     register = pulseRegister(register, registerInput, clockMode);
     clockMessage = `Stored bits from weight 1 through 8: ${register.join(', ')}.`;
     renderRegister(app);
+    renderCounter(app);
     panel.querySelector<HTMLButtonElement>('#pulse-register')?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#reset-register')!.onclick = () => {
     register = [0, 0, 0, 0];
     clockMessage = 'All stored bits reset to zero.';
     renderRegister(app);
+    renderCounter(app);
     panel.querySelector<HTMLButtonElement>('#reset-register')?.focus();
+  };
+}
+
+type CounterMode = 'next' | 'jump' | 'hold';
+
+function counterInput(row: number, mode: CounterMode, target: number, highWire: boolean): number {
+  if (mode === 'hold') return row;
+  if (mode === 'jump') return target;
+  return ripple(row, 1).sum & (highWire ? 7 : 3);
+}
+
+let row = 0;
+let targetRow = 0;
+let counterMode: CounterMode = 'next';
+let highWire = false;
+let counterFeedback = '';
+
+function renderCounter(app: HTMLElement) {
+  const panel = app.querySelector<HTMLElement>('#counter');
+  if (!panel) return;
+  panel.hidden = !carryWires.every(Boolean) || !links.every(Boolean);
+  if (panel.hidden) return;
+
+  const pending = counterInput(row, counterMode, targetRow, highWire);
+  panel.innerHTML = `
+    <h2>Next row</h2>
+    <p>The program counter stores the address of the next instruction. Step the counter through row 3 and trace why it returns to 0 before reaching row 4.</p>
+    <label>Counter command
+      <select id="counter-mode">
+        <option value="next" ${counterMode === 'next' ? 'selected' : ''}>Next row</option>
+        <option value="hold" ${counterMode === 'hold' ? 'selected' : ''}>Hold current row</option>
+        <option value="jump" ${counterMode === 'jump' ? 'selected' : ''}>Jump to target</option>
+      </select>
+    </label>
+    <label>Jump target
+      <select id="counter-target">${Array.from({ length: 8 }, (_, n) =>
+        `<option value="${n}" ${n === targetRow ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    </label>
+    <p><label><input id="counter-wire" type="checkbox" ${highWire ? 'checked' : ''}> Connect the adder’s weight-4 bit to the Next path</label></p>
+    <p>Current row: ${row}. Adder result for row + 1: ${ripple(row, 1).sum.toString(2).padStart(4, '0')}. Row after next pulse: ${pending}.</p>
+    <button class="quiet" id="counter-step">Pulse counter</button>
+    <button class="quiet" id="counter-reset">Reset to row 0</button>
+    <button class="quiet" id="counter-check">Test counter</button>
+    <p role="status">${counterFeedback}</p>`;
+
+  function refresh(focus: string) {
+    renderCounter(app);
+    panel?.querySelector<HTMLElement>(focus)?.focus();
+  }
+  panel.onchange = (event) => {
+    const control = event.target;
+    if (control instanceof HTMLSelectElement && control.id === 'counter-mode') {
+      counterMode = control.value as CounterMode;
+    } else if (control instanceof HTMLSelectElement && control.id === 'counter-target') {
+      targetRow = Number(control.value);
+    } else if (control instanceof HTMLInputElement && control.id === 'counter-wire') {
+      highWire = control.checked;
+    } else return;
+    counterFeedback = '';
+    refresh(`#${control.id}`);
+  };
+  panel.querySelector<HTMLButtonElement>('#counter-step')!.onclick = () => {
+    counterFeedback = `Clock pulse: row ${row} to row ${pending}.`;
+    row = pending;
+    refresh('#counter-step');
+  };
+  panel.querySelector<HTMLButtonElement>('#counter-reset')!.onclick = () => {
+    row = 0;
+    counterFeedback = 'Counter reset to row 0.';
+    refresh('#counter-reset');
+  };
+  panel.querySelector<HTMLButtonElement>('#counter-check')!.onclick = () => {
+    for (let from = 0; from < 8; from++) {
+      const cases: [CounterMode, number, number][] = [
+        ['next', 0, (from + 1) % 8],
+        ['hold', 0, from],
+        ...Array.from({ length: 8 }, (_, to): [CounterMode, number, number] => ['jump', to, to]),
+      ];
+      for (const [mode, to, expected] of cases) {
+        const actual = counterInput(from, mode, to, highWire);
+        if (actual === expected) continue;
+        row = from;
+        counterMode = mode;
+        targetRow = to;
+        counterFeedback = `From row ${from}, ${mode} selected row ${actual}, expected ${expected}. Compare the adder result with the bits wired to Next.`;
+        refresh('#counter-check');
+        return;
+      }
+    }
+    counterFeedback = 'All eight increments, all holds and all jump targets pass. Row 7 wraps to row 0.';
+    refresh('#counter-check');
   };
 }
 
@@ -325,13 +422,14 @@ function render() {
       </section>
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
-      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section>' : ''}
+      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section>' : ''}
       <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
   renderFullAdder(app);
   renderRipple(app);
   renderRegister(app);
+  renderCounter(app);
   app.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach(btn => btn.onclick = () => {
     const i = Number(btn.dataset.arrival) as 0 | 1; arrivals[i] = arrivals[i] ? 0 : 1;
     notice = 'Input changed. Watch both output lamps respond.'; noticeKind = 'info'; render();
