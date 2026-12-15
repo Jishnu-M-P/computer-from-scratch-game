@@ -100,6 +100,7 @@ function renderFullAdder(app: HTMLElement) {
     renderCounter(app);
     renderProgramStore(app);
     renderDecoder(app);
+    renderCpu(app);
     panel.querySelector<HTMLInputElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-full')!.onclick = () => {
@@ -191,6 +192,7 @@ function renderRipple(app: HTMLElement) {
     renderCounter(app);
     renderProgramStore(app);
     renderDecoder(app);
+    renderCpu(app);
     panel.querySelector<HTMLElement>(key)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-ripple')!.onclick = () => {
@@ -210,6 +212,7 @@ function renderRipple(app: HTMLElement) {
     renderCounter(app);
     renderProgramStore(app);
     renderDecoder(app);
+    renderCpu(app);
     panel.querySelector<HTMLButtonElement>('#check-ripple')?.focus();
   };
 }
@@ -277,6 +280,7 @@ function renderRegister(app: HTMLElement) {
     renderCounter(app);
     renderProgramStore(app);
     renderDecoder(app);
+    renderCpu(app);
     panel.querySelector<HTMLElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#pulse-register')!.onclick = () => {
@@ -286,6 +290,7 @@ function renderRegister(app: HTMLElement) {
     renderCounter(app);
     renderProgramStore(app);
     renderDecoder(app);
+    renderCpu(app);
     panel.querySelector<HTMLButtonElement>('#pulse-register')?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#reset-register')!.onclick = () => {
@@ -295,6 +300,7 @@ function renderRegister(app: HTMLElement) {
     renderCounter(app);
     renderProgramStore(app);
     renderDecoder(app);
+    renderCpu(app);
     panel.querySelector<HTMLButtonElement>('#reset-register')?.focus();
   };
 }
@@ -450,6 +456,7 @@ function renderProgramStore(app: HTMLElement) {
   function refresh(selector: string) {
     renderProgramStore(app);
     renderDecoder(app);
+    renderCpu(app);
     panel?.querySelector<HTMLElement>(selector)?.focus();
   }
 
@@ -466,6 +473,7 @@ function renderProgramStore(app: HTMLElement) {
       const index = Number(control.dataset.storeRow);
       const column = Number(control.dataset.storeColumn);
       programRows[index] ^= rowMasks[column];
+      restartCpu();
       try { localStorage.setItem(rowStoreKey, JSON.stringify(programRows)); }
       catch { storeFeedback = 'The switches could not be saved on this device.'; }
       refresh(`[data-store-row="${index}"][data-store-column="${column}"]`);
@@ -571,6 +579,130 @@ function renderDecoder(app: HTMLElement) {
   };
 }
 
+type CpuState = { pc: number; accumulator: number; halted: boolean };
+type CpuWiring = { accumulator: boolean; jump: boolean; halt: boolean };
+
+const readyCpuWiring: CpuWiring = { accumulator: true, jump: true, halt: true };
+
+function nextCpuState(state: CpuState, word: number, wires: CpuWiring): CpuState {
+  if (state.halted) return state;
+  const { pc, accumulator } = state;
+  const flags = decodeControl(word, accumulator);
+  const operand = word & 15;
+  if (flags.halt && wires.halt) return { ...state, halted: true };
+  const nextPc = flags.jump && wires.jump
+    ? counterInput(pc, 'jump', flags.target, true)
+    : counterInput(pc, 'next', 0, true);
+  let data = accumulator;
+  if (wires.accumulator && flags.load) data = operand;
+  if (wires.accumulator && flags.add) data = ripple(accumulator, operand).sum;
+  const currentBits = weights.map((weight): Bit => accumulator & weight ? 1 : 0);
+  const inputBits = weights.map((weight): Bit => data & weight ? 1 : 0);
+  const stored = pulseRegister(currentBits, inputBits, 'load')
+    .reduce<number>((value, bit, i) => value + bit * weights[i], 0);
+  return { pc: nextPc, accumulator: stored, halted: false };
+}
+
+function resetCpu(): CpuState {
+  return { pc: 0, accumulator: 0, halted: false };
+}
+
+let cpuState = resetCpu();
+const cpuWires = { ...readyCpuWiring, jump: false };
+let cpuTrace: string[] = [];
+let previousTrace: string[] = [];
+let cpuFeedback = '';
+
+function restartCpu() {
+  if (cpuTrace.length) previousTrace = cpuTrace;
+  cpuTrace = [];
+  cpuState = resetCpu();
+  cpuFeedback = 'Reset to row 0 with the accumulator cleared.';
+}
+
+function clockCpu(rows: readonly number[], state: CpuState, wires: CpuWiring) {
+  return nextCpuState(state, readWord(rows, state.pc, false), wires);
+}
+
+function renderCpu(app: HTMLElement) {
+  const panel = app.querySelector<HTMLElement>('#cpu');
+  if (!panel) return;
+  panel.hidden = !carryWires.every(Boolean) || !links.every(Boolean);
+  if (panel.hidden) return;
+  const active = readWord(programRows, cpuState.pc, false);
+  const instruction = ['LOAD', 'ADD', 'JNZ', 'HALT'][active >> 4];
+  const wires = [['accumulator', 'Write accumulator'], ['jump', 'Route a taken jump to the counter'], ['halt', 'Latch halt']] as const;
+
+  panel.innerHTML = `
+    <h2>Close the loop</h2>
+    <p>The counter now addresses the program switches above. Connect the control signals and step the computer. Editing a program switch or a CPU wire resets the CPU and keeps the previous trace.</p>
+    <fieldset><legend>CPU connections</legend>${wires.map(([key, label]) =>
+      `<label><input type="checkbox" data-cpu-wire="${key}" ${cpuWires[key] ? 'checked' : ''}> ${label} </label>`).join('')}</fieldset>
+    <p>Row ${cpuState.pc} · Accumulator <code>${cpuState.accumulator.toString(2).padStart(4, '0')}</code> · ${cpuState.halted ? 'Halted' : `Next: ${instruction} ${active & 15}`}.</p>
+    <button class="quiet" id="cpu-step" ${cpuState.halted ? 'disabled' : ''}>Step</button>
+    <button class="quiet" id="cpu-run" ${cpuState.halted ? 'disabled' : ''}>Run up to 64 pulses</button>
+    <button class="quiet" id="cpu-reset">Reset CPU</button>
+    <button class="quiet" id="cpu-check">Test wiring</button>
+    <p role="status">${cpuFeedback}</p>
+    ${cpuTrace.length ? `<details open><summary>Trace</summary><ol>${cpuTrace.map(line => `<li>${line}</li>`).join('')}</ol></details>` : ''}
+    ${previousTrace.length ? `<details><summary>Previous trace</summary><ol>${previousTrace.map(line => `<li>${line}</li>`).join('')}</ol></details>` : ''}`;
+
+  function refresh(selector: string) {
+    renderCpu(app);
+    const control = panel?.querySelector<HTMLElement>(selector);
+    if (control?.matches(':disabled')) panel?.querySelector<HTMLElement>('#cpu-reset')?.focus();
+    else control?.focus();
+  }
+
+  function run(limit: number, selector: string) {
+    for (let step = 0; step < limit && !cpuState.halted; step++) {
+      const before = cpuState;
+      const word = readWord(programRows, before.pc, false);
+      cpuState = clockCpu(programRows, before, cpuWires);
+      const action = ['LOAD', 'ADD', 'JNZ', 'HALT'][word >> 4];
+      cpuTrace.push(`Row ${before.pc}: ${action} ${word & 15}. Accumulator ${before.accumulator} → ${cpuState.accumulator}. Next row ${cpuState.pc}.`);
+    }
+    cpuTrace = cpuTrace.slice(-64);
+    cpuFeedback = cpuState.halted ? 'CPU halted.' : limit === 1 ? 'One pulse committed.' : 'Paused after 64 pulses.';
+    refresh(selector);
+  }
+
+  panel.onchange = (event) => {
+    const control = event.target;
+    if (!(control instanceof HTMLInputElement)) return;
+    const key = control.dataset.cpuWire as keyof CpuWiring;
+    if (!wires.some(([name]) => name === key)) return;
+    cpuWires[key] = control.checked;
+    restartCpu();
+    refresh(`[data-cpu-wire="${key}"]`);
+  };
+  panel.querySelector<HTMLButtonElement>('#cpu-step')!.onclick = () => run(1, '#cpu-step');
+  panel.querySelector<HTMLButtonElement>('#cpu-run')!.onclick = () => run(64, '#cpu-run');
+  panel.querySelector<HTMLButtonElement>('#cpu-reset')!.onclick = () => {
+    restartCpu();
+    refresh('#cpu-reset');
+  };
+  panel.querySelector<HTMLButtonElement>('#cpu-check')!.onclick = () => {
+    const fixture = [1, 35, 48, 31, 32, 48, 48, 48];
+    const expected: CpuState[] = [
+      { pc: 1, accumulator: 1, halted: false },
+      { pc: 3, accumulator: 1, halted: false },
+      { pc: 4, accumulator: 0, halted: false },
+      { pc: 5, accumulator: 0, halted: false },
+      { pc: 5, accumulator: 0, halted: true },
+    ];
+    let state = resetCpu();
+    cpuFeedback = 'LOAD, ADD, taken JNZ, skipped JNZ, and HALT passed on the test program.';
+    for (const [index, want] of expected.entries()) {
+      state = clockCpu(fixture, state, cpuWires);
+      if (state.pc === want.pc && state.accumulator === want.accumulator && state.halted === want.halted) continue;
+      cpuFeedback = `Pulse ${index + 1}: expected row ${want.pc}, accumulator ${want.accumulator}, and ${want.halted ? 'halted' : 'running'}. Got row ${state.pc}, accumulator ${state.accumulator}, and ${state.halted ? 'halted' : 'running'}.`;
+      break;
+    }
+    refresh('#cpu-check');
+  };
+}
+
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
@@ -615,7 +747,7 @@ function render() {
       </section>
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
-      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section>' : ''}
+      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section><section id="cpu" class="build panel" hidden></section>' : ''}
       <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
@@ -625,6 +757,7 @@ function render() {
   renderCounter(app);
   renderProgramStore(app);
   renderDecoder(app);
+  renderCpu(app);
   app.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach(btn => btn.onclick = () => {
     const i = Number(btn.dataset.arrival) as 0 | 1; arrivals[i] = arrivals[i] ? 0 : 1;
     notice = 'Input changed. Watch both output lamps respond.'; noticeKind = 'info'; render();
