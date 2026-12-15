@@ -98,6 +98,7 @@ function renderFullAdder(app: HTMLElement) {
     renderRipple(app);
     renderRegister(app);
     renderCounter(app);
+    renderProgramStore(app);
     panel.querySelector<HTMLInputElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-full')!.onclick = () => {
@@ -187,6 +188,7 @@ function renderRipple(app: HTMLElement) {
     renderRipple(app);
     renderRegister(app);
     renderCounter(app);
+    renderProgramStore(app);
     panel.querySelector<HTMLElement>(key)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-ripple')!.onclick = () => {
@@ -204,6 +206,7 @@ function renderRipple(app: HTMLElement) {
     renderRipple(app);
     renderRegister(app);
     renderCounter(app);
+    renderProgramStore(app);
     panel.querySelector<HTMLButtonElement>('#check-ripple')?.focus();
   };
 }
@@ -269,6 +272,7 @@ function renderRegister(app: HTMLElement) {
     clockMessage = '';
     renderRegister(app);
     renderCounter(app);
+    renderProgramStore(app);
     panel.querySelector<HTMLElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#pulse-register')!.onclick = () => {
@@ -276,6 +280,7 @@ function renderRegister(app: HTMLElement) {
     clockMessage = `Stored bits from weight 1 through 8: ${register.join(', ')}.`;
     renderRegister(app);
     renderCounter(app);
+    renderProgramStore(app);
     panel.querySelector<HTMLButtonElement>('#pulse-register')?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#reset-register')!.onclick = () => {
@@ -283,6 +288,7 @@ function renderRegister(app: HTMLElement) {
     clockMessage = 'All stored bits reset to zero.';
     renderRegister(app);
     renderCounter(app);
+    renderProgramStore(app);
     panel.querySelector<HTMLButtonElement>('#reset-register')?.focus();
   };
 }
@@ -378,6 +384,107 @@ function renderCounter(app: HTMLElement) {
   };
 }
 
+const rowMasks = [32, 16, 8, 4, 2, 1];
+const rowStoreKey = 'four-lamps.program.v1';
+let programRows = Array<number>(8).fill(48);
+try {
+  const saved: unknown = JSON.parse(localStorage.getItem(rowStoreKey) ?? 'null');
+  if (Array.isArray(saved) && saved.length === 8 &&
+      saved.every(word => Number.isInteger(word) && word >= 0 && word < 64)) {
+    programRows = saved;
+  }
+} catch { /* Keep the default switch settings. */ }
+
+function readColumn(contacts: readonly number[], address: number, swapped: boolean): number {
+  let bank = [...contacts];
+  for (const weight of swapped ? [4, 2, 1] : [1, 2, 4]) {
+    const side = address & weight ? 1 : 0;
+    bank = bank.filter((_, index) => index % 2 === side);
+  }
+  return bank[0];
+}
+
+function readWord(rows: readonly number[], address: number, swapped: boolean): number {
+  return rowMasks.reduce((word, mask) => {
+    const contacts = rows.map(value => value & mask ? 1 : 0);
+    return word + mask * readColumn(contacts, address, swapped);
+  }, 0);
+}
+
+let readAddress = 0;
+let swapAddressWires = true;
+let storeFeedback = '';
+
+function renderProgramStore(app: HTMLElement) {
+  const panel = app.querySelector<HTMLElement>('#program-store');
+  if (!panel) return;
+  panel.hidden = !carryWires.every(Boolean) || !links.every(Boolean);
+  if (panel.hidden) return;
+
+  const physicalRow = readColumn(programRows.map((_, index) => index), readAddress, swapAddressWires);
+  const word = readWord(programRows, readAddress, swapAddressWires).toString(2).padStart(6, '0');
+  const headers = ['Op 1', 'Op 0', 'Data 3', 'Data 2', 'Data 1', 'Data 0'];
+  panel.innerHTML = `
+    <h2>Read a row</h2>
+    <p>A three-bit address guides six selectors through the same set of eight rows. Toggle a switch in an unselected row and predict when it will appear on the output.</p>
+    <label>Manual address <select id="store-address">${programRows.map((_, index) =>
+      `<option value="${index}" ${index === readAddress ? 'selected' : ''}>${index.toString(2).padStart(3, '0')} (row ${index})</option>`).join('')}</select></label>
+    <p><label><input type="checkbox" id="store-swap" ${swapAddressWires ? 'checked' : ''}> Swap address wires for weights 1 and 4</label></p>
+    <div class="guide">
+      <table><caption>Program switches</caption>
+        <thead><tr><th scope="col">Row</th>${headers.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+        <tbody>${programRows.map((value, index) => `<tr><th scope="row">${index}${index === physicalRow ? ' (read)' : ''}</th>
+          ${rowMasks.map((mask, column) => `<td><input type="checkbox" data-store-row="${index}" data-store-column="${column}" aria-label="Row ${index}, ${headers[column]}" ${value & mask ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <p>Address ${readAddress} reads row ${physicalRow}. Output: <code>${word.slice(0, 2)} ${word.slice(2)}</code>.</p>
+    <button class="quiet" id="store-check">Test row reader</button>
+    <p role="status">${storeFeedback}</p>`;
+
+  function refresh(selector: string) {
+    renderProgramStore(app);
+    panel?.querySelector<HTMLElement>(selector)?.focus();
+  }
+
+  panel.onchange = (event) => {
+    const control = event.target;
+    storeFeedback = '';
+    if (control instanceof HTMLSelectElement && control.id === 'store-address') {
+      readAddress = Number(control.value);
+      refresh('#store-address');
+    } else if (control instanceof HTMLInputElement && control.id === 'store-swap') {
+      swapAddressWires = control.checked;
+      refresh('#store-swap');
+    } else if (control instanceof HTMLInputElement && control.dataset.storeRow !== undefined) {
+      const index = Number(control.dataset.storeRow);
+      const column = Number(control.dataset.storeColumn);
+      programRows[index] ^= rowMasks[column];
+      try { localStorage.setItem(rowStoreKey, JSON.stringify(programRows)); }
+      catch { storeFeedback = 'The switches could not be saved on this device.'; }
+      refresh(`[data-store-row="${index}"][data-store-column="${column}"]`);
+    }
+  };
+
+  panel.querySelector<HTMLButtonElement>('#store-check')!.onclick = () => {
+    for (let address = 0; address < 8; address++) {
+      for (let pattern = 0; pattern < 256; pattern++) {
+        const contacts = programRows.map((_, index) => (pattern >> index) & 1);
+        if (readColumn(contacts, address, swapAddressWires) === contacts[address]) continue;
+        readAddress = address;
+        storeFeedback = `Address ${address} reads the wrong row. Check the wires for weights 1 and 4.`;
+        refresh('#store-check');
+        return;
+      }
+    }
+    const labels = [1, 2, 4, 8, 16, 32, 15, 48];
+    const correct = labels.every((value, index) => readWord(labels, index, swapAddressWires) === value);
+    storeFeedback = correct
+      ? 'All 2,048 single-column checks passed. The six-column check also passed.'
+      : 'The six-column check failed. Compare the operation and data bit positions.';
+    refresh('#store-check');
+  };
+}
+
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
@@ -422,7 +529,7 @@ function render() {
       </section>
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
-      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section>' : ''}
+      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section>' : ''}
       <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
@@ -430,6 +537,7 @@ function render() {
   renderRipple(app);
   renderRegister(app);
   renderCounter(app);
+  renderProgramStore(app);
   app.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach(btn => btn.onclick = () => {
     const i = Number(btn.dataset.arrival) as 0 | 1; arrivals[i] = arrivals[i] ? 0 : 1;
     notice = 'Input changed. Watch both output lamps respond.'; noticeKind = 'info'; render();
