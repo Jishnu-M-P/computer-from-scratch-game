@@ -101,6 +101,7 @@ function renderFullAdder(app: HTMLElement) {
     renderProgramStore(app);
     renderDecoder(app);
     renderCpu(app);
+    renderCountdown(app);
     panel.querySelector<HTMLInputElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-full')!.onclick = () => {
@@ -193,6 +194,7 @@ function renderRipple(app: HTMLElement) {
     renderProgramStore(app);
     renderDecoder(app);
     renderCpu(app);
+    renderCountdown(app);
     panel.querySelector<HTMLElement>(key)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-ripple')!.onclick = () => {
@@ -213,6 +215,7 @@ function renderRipple(app: HTMLElement) {
     renderProgramStore(app);
     renderDecoder(app);
     renderCpu(app);
+    renderCountdown(app);
     panel.querySelector<HTMLButtonElement>('#check-ripple')?.focus();
   };
 }
@@ -281,6 +284,7 @@ function renderRegister(app: HTMLElement) {
     renderProgramStore(app);
     renderDecoder(app);
     renderCpu(app);
+    renderCountdown(app);
     panel.querySelector<HTMLElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#pulse-register')!.onclick = () => {
@@ -291,6 +295,7 @@ function renderRegister(app: HTMLElement) {
     renderProgramStore(app);
     renderDecoder(app);
     renderCpu(app);
+    renderCountdown(app);
     panel.querySelector<HTMLButtonElement>('#pulse-register')?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#reset-register')!.onclick = () => {
@@ -301,6 +306,7 @@ function renderRegister(app: HTMLElement) {
     renderProgramStore(app);
     renderDecoder(app);
     renderCpu(app);
+    renderCountdown(app);
     panel.querySelector<HTMLButtonElement>('#reset-register')?.focus();
   };
 }
@@ -457,6 +463,7 @@ function renderProgramStore(app: HTMLElement) {
     renderProgramStore(app);
     renderDecoder(app);
     renderCpu(app);
+    renderCountdown(app);
     panel?.querySelector<HTMLElement>(selector)?.focus();
   }
 
@@ -584,13 +591,13 @@ type CpuWiring = { accumulator: boolean; jump: boolean; halt: boolean };
 
 const readyCpuWiring: CpuWiring = { accumulator: true, jump: true, halt: true };
 
-function nextCpuState(state: CpuState, word: number, wires: CpuWiring): CpuState {
+function nextCpuState(state: CpuState, word: number, wires: CpuWiring, stuckHigh = false): CpuState {
   if (state.halted) return state;
   const { pc, accumulator } = state;
   const flags = decodeControl(word, accumulator);
   const operand = word & 15;
   if (flags.halt && wires.halt) return { ...state, halted: true };
-  const nextPc = flags.jump && wires.jump
+  const nextPc = (flags.jump || (stuckHigh && flags.jnz)) && wires.jump
     ? counterInput(pc, 'jump', flags.target, true)
     : counterInput(pc, 'next', 0, true);
   let data = accumulator;
@@ -620,8 +627,8 @@ function restartCpu() {
   cpuFeedback = 'Reset to row 0 with the accumulator cleared.';
 }
 
-function clockCpu(rows: readonly number[], state: CpuState, wires: CpuWiring) {
-  return nextCpuState(state, readWord(rows, state.pc, false), wires);
+function clockCpu(rows: readonly number[], state: CpuState, wires: CpuWiring, stuckHigh = false) {
+  return nextCpuState(state, readWord(rows, state.pc, false), wires, stuckHigh);
 }
 
 function renderCpu(app: HTMLElement) {
@@ -703,6 +710,114 @@ function renderCpu(app: HTMLElement) {
   };
 }
 
+const countdownExpected: readonly CpuState[] = [
+  { pc: 1, accumulator: 3, halted: false },
+  { pc: 2, accumulator: 2, halted: false },
+  { pc: 1, accumulator: 2, halted: false },
+  { pc: 2, accumulator: 1, halted: false },
+  { pc: 1, accumulator: 1, halted: false },
+  { pc: 2, accumulator: 0, halted: false },
+  { pc: 3, accumulator: 0, halted: false },
+  { pc: 3, accumulator: 0, halted: true },
+];
+
+function sameCpuState(actual: CpuState, expected: CpuState): boolean {
+  return actual.pc === expected.pc && actual.accumulator === expected.accumulator &&
+    actual.halted === expected.halted;
+}
+
+let capturedCountdown: number[] | undefined;
+let countdownTrace: CpuState[] = [];
+let faultTrace: CpuState[] = [];
+let faultRepaired = false;
+let countdownFeedback = '';
+
+function stepCountdown(rows: readonly number[], trace: CpuState[], stuckHigh: boolean) {
+  const before = trace.at(-1) ?? resetCpu();
+  if (!before.halted && trace.length < 8) {
+    trace.push(clockCpu(rows, before, readyCpuWiring, stuckHigh));
+  }
+}
+
+function renderCountdown(app: HTMLElement) {
+  const panel = app.querySelector<HTMLElement>('#countdown');
+  if (!panel) return;
+  panel.hidden = !carryWires.every(Boolean) || !links.every(Boolean);
+  if (panel.hidden) return;
+
+  panel.innerHTML = `
+    <h2>Last three crossings</h2>
+    <p>At the program switches, set row 0 to LOAD 3, row 1 to ADD 15, row 2 to JNZ 1, and row 3 to HALT. Adding 15 wraps modulo 16, so it subtracts one from a positive count.</p>
+    <p>Step a copy of the current switches from reset. Match the eight-pulse countdown to unlock a diagnostic copy. Later switch edits will not change the captured copy.</p>
+    <button class="quiet" id="countdown-start">Capture switch rows for practice</button>
+    <button class="quiet" id="countdown-step" ${!capturedCountdown || countdownTrace.length === 8 || countdownTrace.at(-1)?.halted ? 'disabled' : ''}>Pulse intact board</button>
+    ${capturedCountdown && countdownTrace.length === 8 &&
+      countdownTrace.every((state, i) => sameCpuState(state, countdownExpected[i])) ? `
+      <h3>Diagnostic copy</h3>
+      <p>The jump condition is stuck high. Compare the next address and the lamps after each edge. When they disagree with the intact board, restore the detector and step the copy again.</p>
+      <label><input id="countdown-repair" type="checkbox" ${faultRepaired ? 'checked' : ''} ${!faultRepaired && !faultTrace.some((state, i) => !sameCpuState(state, countdownTrace[i])) ? 'disabled' : ''}> Restore the tested nonzero detector and reset the copy</label>
+      <button class="quiet" id="countdown-fault-step" ${faultTrace.length === 8 || faultTrace.at(-1)?.halted ? 'disabled' : ''}>Pulse diagnostic copy</button>
+      ` : ''}
+    <p role="status">${countdownFeedback}</p>
+    ${countdownTrace.length ? `<div class="guide"><table>
+      <caption>State after each pulse</caption>
+      <thead><tr><th scope="col">Pulse</th><th scope="col">Intact board</th><th scope="col">Diagnostic copy</th></tr></thead>
+      <tbody>${countdownTrace.map((state, i) => {
+        const copy = faultTrace[i];
+        const stateText = (value: CpuState) => `row ${value.pc}, lamps ${value.accumulator}${value.halted ? ', halted' : ''}`;
+        return `<tr><th scope="row">${i + 1}</th><td>${stateText(state)}</td><td>${copy ? stateText(copy) : '—'}</td></tr>`;
+      }).join('')}</tbody>
+    </table></div>` : ''}`;
+
+  function refresh(selector: string) {
+    renderCountdown(app);
+    const control = panel?.querySelector<HTMLElement>(selector);
+    if (control?.matches(':disabled')) panel?.querySelector<HTMLElement>('#countdown-start')?.focus();
+    else control?.focus();
+  }
+
+  panel.querySelector<HTMLButtonElement>('#countdown-start')!.onclick = () => {
+    if (!Object.values(cpuWires).every(Boolean)) {
+      countdownFeedback = 'Connect all three CPU wires in Close the loop first.';
+      refresh('#countdown-start');
+      return;
+    }
+    capturedCountdown = [...programRows];
+    countdownTrace = [];
+    faultTrace = [];
+    faultRepaired = false;
+    countdownFeedback = 'Switch rows captured. Pulse the intact board to begin.';
+    refresh('#countdown-step');
+  };
+  panel.querySelector<HTMLButtonElement>('#countdown-step')!.onclick = () => {
+    if (!capturedCountdown) return;
+    stepCountdown(capturedCountdown, countdownTrace, false);
+    const index = countdownTrace.length - 1;
+    const expected = countdownExpected[index];
+    countdownFeedback = sameCpuState(countdownTrace[index], expected)
+      ? index === 7 ? 'Countdown matched. Pulse the diagnostic copy.' : `Pulse ${index + 1} matches.`
+      : `Pulse ${index + 1} should reach row ${expected.pc} with lamps showing ${expected.accumulator}. Check the switches and capture again.`;
+    refresh(index === 7 ? '#countdown-fault-step' : '#countdown-step');
+  };
+  const repair = panel.querySelector<HTMLInputElement>('#countdown-repair');
+  if (repair) repair.onchange = () => {
+    faultRepaired = repair.checked;
+    faultTrace = [];
+    countdownFeedback = 'Diagnostic copy reset. Pulse it again to verify the repair.';
+    refresh('#countdown-fault-step');
+  };
+  const stepCopy = panel.querySelector<HTMLButtonElement>('#countdown-fault-step');
+  if (stepCopy) stepCopy.onclick = () => {
+    if (!capturedCountdown) return;
+    stepCountdown(capturedCountdown, faultTrace, !faultRepaired);
+    const firstDifference = faultTrace.findIndex((state, i) => !sameCpuState(state, countdownTrace[i]));
+    countdownFeedback = firstDifference >= 0
+      ? `First divergence at pulse ${firstDifference + 1}. Compare the next row while the lamps still show zero.`
+      : faultTrace.length === 8 ? 'Repair verified. Both boards count down and halt on the same pulse.' : 'The traces match so far.';
+    refresh(firstDifference >= 0 ? '#countdown-repair' : '#countdown-fault-step');
+  };
+}
+
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
@@ -747,7 +862,7 @@ function render() {
       </section>
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
-      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section><section id="cpu" class="build panel" hidden></section>' : ''}
+      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section><section id="cpu" class="build panel" hidden></section><section id="countdown" class="build panel" hidden></section>' : ''}
       <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
@@ -758,6 +873,7 @@ function render() {
   renderProgramStore(app);
   renderDecoder(app);
   renderCpu(app);
+  renderCountdown(app);
   app.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach(btn => btn.onclick = () => {
     const i = Number(btn.dataset.arrival) as 0 | 1; arrivals[i] = arrivals[i] ? 0 : 1;
     notice = 'Input changed. Watch both output lamps respond.'; noticeKind = 'info'; render();
