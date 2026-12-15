@@ -15,3 +15,18 @@
     transform: none;
   }
 }
+
+
+.lesson-links {
+  margin-bottom: 16px;
+}
+
+.lesson-links a {
+  display: inline-block;
+  color: var(--gold);
+  padding: 6px 8px;
+}
+
+.lesson-links a[hidden] {
+  display: none;
+}
