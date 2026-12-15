@@ -65,6 +65,10 @@ In **Last three crossings**, enter a countdown in the program switches, connect 
 
 After verifying the countdown repair, open **A different manifest**. Lock the tested CPU wiring and use the switch board to write two programs. First load 3 and add 5. Then program a fresh dispatch that loads 4 and adds 3 twice. Each program must halt. The checker compares the ordered load, add and halt events and permits intervening jumps. Both jobs use the same frozen CPU wiring. Results are kept for the current session.
 
+## Workshop backup
+
+Use **Download backup** to transfer your half-adder work, carry wiring and eight program rows to another browser. **Restore backup** validates the JSON and asks before replacing the saved workshop. Older browser saves load automatically and are combined into one record on the next edit. Live registers, traces and practice progress reset on reload.
+
 ## Campaign goal
 
 | At the bench | What it teaches | What carries forward |
@@ -91,4 +95,4 @@ The [companion watchlist](https://github.com/Jishnu-M-P/computer-from-scratch) p
 
 ## Current limits
 
-The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, portable saves and accessibility/playtest evidence are still future work.
+The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, accessibility and playtest evidence are still future work.
