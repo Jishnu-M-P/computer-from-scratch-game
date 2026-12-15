@@ -59,15 +59,15 @@ In **Close the loop**, connect accumulator write, the jump path, and the halt la
 
 ## Countdown mission
 
-In **Last three crossings**, enter a countdown in the program switches, connect the CPU wires, and capture the switch rows for practice. Step the intact board to record the eight-pulse reference, then step the diagnostic copy and compare where the address first differs. Restore the nonzero detector and repeat the trace to verify the repair. Both traces remain available during the session.
+In **Last three crossings**, enter a countdown in the program switches, connect the CPU wires, and capture the switch rows for practice. Step the intact board to record the eight-pulse reference, then step the diagnostic copy and compare where the address first differs. Restore the nonzero detector and repeat the trace to verify the repair. The verified countdown and repaired trace can be reopened after reload.
 
 ## Final programming mission
 
-After verifying the countdown repair, open **A different manifest**. Lock the tested CPU wiring and use the switch board to write two programs. First load 3 and add 5. Then program a fresh dispatch that loads 4 and adds 3 twice. Each program must halt. The checker compares the ordered load, add and halt events and permits intervening jumps. Both jobs use the same frozen CPU wiring. Results are kept for the current session.
+After verifying the countdown repair, open **A different manifest**. Lock the tested CPU wiring and use the switch board to write two programs. First load 3 and add 5. Then program a fresh dispatch that loads 4 and adds 3 twice. Each program must halt. The checker compares the ordered load, add and halt events and permits intervening jumps. Both jobs use the same frozen CPU wiring. Passing program rows are saved separately from the current switch board and replayed when you reopen the workshop.
 
 ## Workshop backup
 
-Use **Download backup** to transfer your half-adder work, carry wiring and eight program rows to another browser. **Restore backup** validates the JSON and asks before replacing the saved workshop. Older browser saves load automatically and are combined into one record on the next edit. Live registers, traces and practice progress reset on reload.
+Use **Download backup** to transfer your half-adder work, carry wiring and eight program rows to another browser. **Restore backup** validates the JSON and asks before replacing the saved workshop. Older browser saves load automatically and are combined into one record on the next edit. Backups also carry the verified countdown and passing dispatch programs. Live registers and unfinished practice reset on reload.
 
 ## Campaign goal
 
