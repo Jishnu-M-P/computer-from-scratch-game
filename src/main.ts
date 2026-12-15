@@ -53,9 +53,6 @@ function value(port: 'sum' | 'carry', a: Bit, b: Bit): Bit {
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
-  const sum = value('sum', ...arrivals);
-  const carry = value('carry', ...arrivals);
-  const correct = progress.wires.sum === 'xor' && progress.wires.carry === 'and';
   app.innerHTML = `
     <header class="topbar"><a class="brand" href="#" aria-label="Four Lamps home"><span class="brand-mark">4</span> FOUR LAMPS</a><span class="chapter">FIELD NOTE 01 <i>·</i> TWO SHEDS</span></header>
     <main>
