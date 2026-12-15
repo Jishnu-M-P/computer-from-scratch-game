@@ -1080,6 +1080,19 @@ function bindBackupControls(app: HTMLElement) {
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
+  const active = document.activeElement;
+  let focusSelector: string | undefined;
+  if (active instanceof HTMLElement && app.contains(active)) {
+    if (active.id) focusSelector = '#' + CSS.escape(active.id);
+    else {
+      for (const attribute of ['data-arrival', 'data-part', 'data-port']) {
+        const value = active.getAttribute(attribute);
+        if (value !== null) focusSelector = `[${attribute}="${CSS.escape(value)}"]`;
+      }
+      if (active.matches('#field-guide summary')) focusSelector = '#field-guide summary';
+    }
+  }
+  const guideOpen = app.querySelector<HTMLDetailsElement>('#field-guide')?.open ?? false;
   app.innerHTML = `
     <header class="topbar"><a class="brand" href="#" aria-label="Four Lamps home"><span class="brand-mark">4</span> FOUR LAMPS</a><span class="chapter">FIELD NOTE 01 <i>·</i> TWO SHEDS</span></header>
     <main>
@@ -1122,7 +1135,7 @@ function render() {
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
       ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section><section id="cpu" class="build panel" hidden></section><section id="countdown" class="build panel" hidden></section><section id="dispatch" class="build panel" hidden></section>' : ''}
-      <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
+      <details id="field-guide" class="learn panel" ${guideOpen ? 'open' : ''}><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <section class="build panel" aria-labelledby="backup-title">
         <h2 id="backup-title">Workshop backup</h2>
         <p>Download or restore the saved boards and program switches. Completed countdown and dispatch jobs are included. Live registers and unfinished practice reset on reload.</p>
@@ -1142,6 +1155,7 @@ function render() {
   renderCountdown(app);
   renderDispatch(app);
   bindBackupControls(app);
+  if (focusSelector) app.querySelector<HTMLElement>(focusSelector)?.focus({ preventScroll: true });
   app.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach(btn => btn.onclick = () => {
     const i = Number(btn.dataset.arrival) as 0 | 1; arrivals[i] = arrivals[i] ? 0 : 1;
     notice = 'Input changed. Watch both output lamps respond.'; noticeKind = 'info'; render();
@@ -1183,10 +1197,16 @@ function render() {
 
 const keyboardParts: Part[] = ['wire', 'or', 'xor', 'and'];
 document.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return;
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
   const index = Number(event.key) - 1;
   if (index >= 0 && index < keyboardParts.length) {
-    document.querySelector<HTMLButtonElement>(`[data-part="${keyboardParts[index] }"]`)?.click();
+    const part = document.querySelector<HTMLButtonElement>(`[data-part="${keyboardParts[index]}"]`);
+    if (part) {
+      event.preventDefault();
+      part.focus();
+      part.click();
+    }
     return;
   }
   if (event.key === 'Enter' && event.target === document.body) {
