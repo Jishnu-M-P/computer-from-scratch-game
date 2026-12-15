@@ -4,7 +4,7 @@
 
 A storm has cut the radio link across a river. The ferry crew can still see four lamps on the workshop roof. Start with a switch and a lamp. By the last crossing, the computer you built will run a countdown. Then the crew will change the job, and you will change only the program.
 
-**Current stage — four-bit arithmetic and clocked storage.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
+**Current stage — through the program counter.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
 
 ## Run it
 
@@ -41,6 +41,10 @@ Connect both carry wires in the full-adder lesson to open **Four lamps**. Trace 
 
 Complete the carry wiring to open **Hold the count**. Use Load to capture the four switches on a single clock pulse. Use Hold to keep the previous value while the switches change. In series mode, reset the cells and trace a 1 from the first cell to the second over two pulses. The table shows both the stored bits and what the next pulse will capture. Stored bits reset when you reload the page.
 
+## Program counter
+
+In **Next row**, pulse the three-bit counter to advance, hold or jump to any of eight addresses. Repair the missing weight-4 wire to stop the premature wrap from row 3 to row 0. **Test counter** checks all 80 transitions and displays the first failure. The counter and its practice wiring reset on reload.
+
 ## Campaign goal
 
 | At the bench | What it teaches | What carries forward |
@@ -67,4 +71,4 @@ The [companion watchlist](https://github.com/Jishnu-M-P/computer-from-scratch) p
 
 ## Current limits
 
-The prototype covers half-adder, full-adder and four-bit arithmetic with browser-local progress. The reusable part editor, eight-row program store, assembled computer, later missions, portable saves and accessibility/playtest evidence are still future work.
+The prototype covers half-adder, full-adder and four-bit arithmetic, clocked storage and the program counter. The reusable part editor, eight-row program store, assembled computer, later missions, portable saves and accessibility/playtest evidence are still future work.
