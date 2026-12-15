@@ -21,6 +21,10 @@ Open the local URL printed by Vite. To make a production build, run `npm run bui
 
 Connect the shed switch output to the roof lamp input. Flip the switch, then unplug the wire to compare an off signal with a missing signal. This practice board resets on reload.
 
+## A switch moves a switch
+
+Use Shed A to select one of two data contacts. Wire the contacts to the fixed rails or Shed B to build an inverter and an OR circuit. Test each job, then swap the data contacts to see which cases break. Verification for this practice board lasts for the current session.
+
 ## Two sheds
 
 1. Toggle Shed A and Shed B to create arrivals.
