@@ -4,7 +4,7 @@
 
 A storm has cut the radio link across a river. The ferry crew can still see four lamps on the workshop roof. Start with a switch and a lamp. By the last crossing, the computer you built will run a countdown. Then the crew will change the job, and you will change only the program.
 
-**Current stage — first playable lesson.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
+**Current stage — half-adder and full-adder lessons.** The browser prototype implements the two-shed counting lesson: build and verify a half adder from selectable logic parts. Progress saves in the current browser. The half-adder rules now live in a deterministic circuit module shared by live output and validation.
 
 ## Run it
 
@@ -25,9 +25,13 @@ Open the local URL printed by Vite. To make a production build, run `npm run bui
 4. If a case fails, the game selects the first failing pair and shows the observed and expected outputs.
 5. Connect XOR to ONES and AND to TWOS to certify the half adder. The lesson and circuit save locally.
 
-Keyboard users can press `1`–`4` to select Wire, OR, XOR, or AND, then `Enter` to test the circuit.
+Keyboard users can press `1`–`4` to select Wire, OR, XOR, or AND. Use Tab and Enter to activate the focused button.
 
 Open **Field guide** to see why two outputs are needed. Use **Reset board** to clear the local lesson state.
+
+## Full-adder lesson
+
+Certify the half adder to unlock **One more from next door**. Two copies add A and B, then add the incoming carry. Complete the carry wiring to the OR gate, inspect the two intermediate outputs, and test all eight input combinations. The carry wiring saves in the browser.
 
 ## Campaign goal
 
@@ -55,4 +59,4 @@ The [companion watchlist](https://github.com/Jishnu-M-P/computer-from-scratch) p
 
 ## Current limits
 
-This is an opening lesson prototype, not the complete campaign. It currently has a single board, four selectable parts and browser-local progress. The reusable part editor, multi-bit adder, clocked storage, eight-row program store, assembled computer, later missions, portable saves and accessibility/playtest evidence are still future work.
+The prototype covers half-adder and full-adder arithmetic with browser-local progress. The reusable part editor, multi-bit adder, clocked storage, eight-row program store, assembled computer, later missions, portable saves and accessibility/playtest evidence are still future work.
