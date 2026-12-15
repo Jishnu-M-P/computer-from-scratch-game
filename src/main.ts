@@ -40,6 +40,9 @@ function save() {
   catch { notice = 'Browser storage is unavailable. Your current work will last until this tab closes.'; noticeKind = 'error'; }
 }
 function value(port: 'sum' | 'carry', a: Bit, b: Bit): Bit {
+  if (progress.wires[port] === 'or' && certifiedContacts.either) {
+    return contactOutput(certifiedContacts.either, a, b);
+  }
   const result = evaluateHalfAdder(progress.wires.sum, progress.wires.carry, a, b);
   return result[port];
 }
@@ -981,6 +984,7 @@ type WorkshopSave = {
   programRows: number[];
   countdown?: number[];
   dispatch?: number[][];
+  contacts?: Partial<Record<ContactJob, ContactWiring>>;
 };
 
 const workshopKey = 'four-lamps.workshop.v1';
@@ -1025,7 +1029,7 @@ function parseWorkshop(raw: string): WorkshopSave | undefined {
         (dispatch.length > 0 && !countdown) || !dispatch.every(validRows)) return;
 
     return {
-      countdown, dispatch,
+      countdown, dispatch, contacts: parseCertifiedContacts(data.contacts),
       format: 'four-lamps-workshop', version: 1,
       progress: { version: 1, solved: board.solved, selected: board.selected, wires },
       carryWires: data.carryWires, links: data.links, programRows: data.programRows,
@@ -1036,7 +1040,7 @@ function parseWorkshop(raw: string): WorkshopSave | undefined {
 }
 
 function workshopSnapshot(): WorkshopSave {
-  return { format: 'four-lamps-workshop', version: 1, progress, carryWires, links, programRows, countdown: savedCountdown, dispatch: savedDispatchRows };
+  return { format: 'four-lamps-workshop', version: 1, progress, carryWires, links, programRows, countdown: savedCountdown, dispatch: savedDispatchRows, contacts: certifiedContacts };
 }
 
 function saveWorkshop() {
@@ -1053,6 +1057,10 @@ function restoreWorkshop() {
       return;
     }
     ({ progress, carryWires, links, programRows } = record);
+    for (const job of ['empty', 'either'] as const) {
+      const wiring = record.contacts?.[job];
+      if (wiring) certifiedContacts[job] = wiring;
+    }
     if (record.countdown) {
       savedCountdown = capturedCountdown = record.countdown;
       for (let edge = 0; edge < 8; edge++) stepCountdown(record.countdown, countdownTrace, false);
@@ -1162,12 +1170,33 @@ function renderOneLight(app: HTMLElement) {
 
 type ContactSource = 'low' | 'high' | 'b';
 type ContactJob = 'empty' | 'either';
+type ContactWiring = [ContactSource, ContactSource];
+const certifiedContacts: Partial<Record<ContactJob, ContactWiring>> = {};
 const sourceNames: Record<ContactSource, string> = { low: '0 rail', high: '1 rail', b: 'Shed B' };
 const contactWiring: Record<ContactJob, [ContactSource, ContactSource]> = {
   empty: ['low', 'high'],
   either: ['low', 'high'],
 };
-const contactPassed: Record<ContactJob, boolean> = { empty: false, either: false };
+const contactCases: [Bit, Bit][] = [[0, 0], [0, 1], [1, 0], [1, 1]];
+
+function expectedContact(job: ContactJob, a: Bit, b: Bit): number {
+  return job === 'empty' ? 1 - a : a | b;
+}
+
+function parseCertifiedContacts(value: unknown): typeof certifiedContacts {
+  const parts: typeof certifiedContacts = {};
+  if (!value || typeof value !== 'object') return parts;
+  for (const job of ['empty', 'either'] as const) {
+    const wiring = (value as Record<string, unknown>)[job];
+    if (!Array.isArray(wiring) || wiring.length !== 2 ||
+        !wiring.every(source => typeof source === 'string' && Object.hasOwn(sourceNames, source))) continue;
+    const candidate = wiring as ContactWiring;
+    if (contactCases.every(([a, b]) => contactOutput(candidate, a, b) === expectedContact(job, a, b))) {
+      parts[job] = [...candidate];
+    }
+  }
+  return parts;
+}
 let contactJob: ContactJob = 'empty';
 let contactInputs: [Bit, Bit] = [0, 0];
 let contactFeedback = '';
@@ -1204,7 +1233,8 @@ function renderContact(app: HTMLElement) {
     <p>Selected source: ${sourceNames[wiring[a]]}. Lamp: ${contactOutput(wiring, a, b)}.</p>
     <button class="quiet" id="contact-swap">Swap data contacts</button>
     <button class="quiet" id="contact-check">Test this job</button>
-    <p>Verified parts: ${contactPassed.empty ? 'Inverter' : 'Inverter pending'} · ${contactPassed.either ? 'OR' : 'OR pending'}.</p>
+    <button class="quiet" id="contact-restore" ${certifiedContacts[contactJob] ? '' : 'disabled'}>Restore verified wiring</button>
+    <p>Verified parts: ${certifiedContacts.empty ? 'Inverter' : 'Inverter pending'} · ${certifiedContacts.either ? 'OR' : 'OR pending'}.</p>
     <p role="status">${contactFeedback}</p>`;
 
   function refresh(id: string) {
@@ -1217,7 +1247,6 @@ function renderContact(app: HTMLElement) {
       if (control.id === 'contact-job') contactJob = control.value as ContactJob;
       else {
         wiring[control.id === 'contact-data-0' ? 0 : 1] = control.value as ContactSource;
-        contactPassed[contactJob] = false;
       }
     } else if (control instanceof HTMLInputElement) {
       contactInputs[control.id === 'contact-a' ? 0 : 1] = control.checked ? 1 : 0;
@@ -1227,20 +1256,28 @@ function renderContact(app: HTMLElement) {
   };
   panel.querySelector<HTMLButtonElement>('#contact-swap')!.onclick = () => {
     [wiring[0], wiring[1]] = [wiring[1], wiring[0]];
-    contactPassed[contactJob] = false;
     contactFeedback = 'Contacts swapped. Flip A and watch which source reaches the lamp.';
     refresh('contact-swap');
   };
+  panel.querySelector<HTMLButtonElement>('#contact-restore')!.onclick = () => {
+    const saved = certifiedContacts[contactJob];
+    if (!saved) return;
+    contactWiring[contactJob] = [...saved];
+    contactFeedback = 'Verified wiring copied to the practice board.';
+    refresh('contact-restore');
+  };
   panel.querySelector<HTMLButtonElement>('#contact-check')!.onclick = () => {
-    const cases: [Bit, Bit][] = [[0, 0], [0, 1], [1, 0], [1, 1]];
-    const expected = (a: Bit, b: Bit) => contactJob === 'empty' ? 1 - a : a | b;
-    const failed = cases.find(([a, b]) => contactOutput(wiring, a, b) !== expected(a, b));
-    contactPassed[contactJob] = !failed;
+    const expected = (a: Bit, b: Bit) => expectedContact(contactJob, a, b);
+    const failed = contactCases.find(([a, b]) => contactOutput(wiring, a, b) !== expected(a, b));
     if (failed) {
       contactInputs = failed;
       contactFeedback = `A = ${failed[0]}, B = ${failed[1]}: expected lamp ${expected(...failed)}. Check the selected contact.`;
     } else {
-      contactFeedback = contactJob === 'empty' ? 'Inverter verified.' : 'OR verified.';
+      certifiedContacts[contactJob] = [...wiring];
+      contactFeedback = saveMissionProgress(contactJob === 'empty' ? 'Inverter verified.' : 'OR verified. The half-adder bench now uses this OR part.');
+      render();
+      app.querySelector<HTMLElement>('#contact-check')?.focus({ preventScroll: true });
+      return;
     }
     refresh('contact-check');
   };
