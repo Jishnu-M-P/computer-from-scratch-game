@@ -1117,6 +1117,49 @@ function bindBackupControls(app: HTMLElement) {
   };
 }
 
+let lightSwitch: Bit = 0;
+let lampConnected = false;
+let lightFeedback = '';
+
+function renderOneLight(app: HTMLElement) {
+  const panel = app.querySelector<HTMLElement>('#one-light');
+  if (!panel) return;
+  const signal = lampConnected ? lightSwitch : undefined;
+  panel.innerHTML = `
+    <h2>One light</h2>
+    <p>Connect the shed switch to the roof lamp. Flip the switch and compare an off lamp with a missing signal.</p>
+    <fieldset><legend>Switch and wire</legend>
+      <label><input id="light-switch" type="checkbox" ${lightSwitch ? 'checked' : ''}> Shed switch</label>
+      <label><input id="light-wire" type="checkbox" ${lampConnected ? 'checked' : ''}> Connect switch output to lamp input</label>
+    </fieldset>
+    <p>Switch output: ${lightSwitch}. Lamp input: ${signal ?? 'missing'}. Lamp: ${signal === 1 ? 'on' : 'off'}.</p>
+    <button class="quiet" id="light-check">Test both switch positions</button>
+    <p role="status">${lightFeedback}</p>`;
+
+  function refresh(id: string) {
+    renderOneLight(app);
+    panel?.querySelector<HTMLElement>(id)?.focus({ preventScroll: true });
+  }
+
+  const input = panel.querySelector<HTMLInputElement>('#light-switch')!;
+  input.onchange = () => {
+    lightSwitch = input.checked ? 1 : 0;
+    refresh('#light-switch');
+  };
+  const wire = panel.querySelector<HTMLInputElement>('#light-wire')!;
+  wire.onchange = () => {
+    lampConnected = wire.checked;
+    lightFeedback = '';
+    refresh('#light-wire');
+  };
+  panel.querySelector<HTMLButtonElement>('#light-check')!.onclick = () => {
+    lightFeedback = lampConnected
+      ? 'Both positions pass. The lamp follows the switch. Unplug the wire to see a missing input.'
+      : 'The lamp input is missing in both positions. Connect the switch output to the lamp input.';
+    refresh('#light-check');
+  };
+}
+
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
@@ -1141,6 +1184,7 @@ function render() {
         <h1>Two sheds.<br><em>One tally.</em></h1>
         <p class="lede">Crates can arrive at either shed—or both at once. Build a circuit that counts them without losing an arrival.</p>
       </section>
+      <section id="one-light" class="scene panel"></section>
       <section class="scene panel" aria-label="Two shed input controls">
         <div class="scene-head"><div><span class="step">01 / THE ARRIVALS</span><h2>What came in?</h2></div><button class="quiet" id="random">↻ Surprise me</button></div>
         <div class="sheds">
@@ -1185,6 +1229,7 @@ function render() {
       </section>
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
+  renderOneLight(app);
   renderFullAdder(app);
   renderRipple(app);
   renderRegister(app);
