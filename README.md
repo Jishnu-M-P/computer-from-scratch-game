@@ -39,7 +39,7 @@ Open **Field guide** to see why two outputs are needed. Use **Reset board** to c
 
 ## Full-adder lesson
 
-Certifying the half adder saves its wiring in the workshop and backups. The full adder uses two copies of that saved part. Later edits to the half-adder draft leave both copies intact.
+Certifying the half adder saves its wiring in the workshop and backups. The full adder uses two copies of that saved part. Later edits to the half-adder draft leave both copies intact. Open **Inspect both half adders** to follow the signals from each copy to the lamps. When a test fails because a carry wire is missing, the checker points to the copy producing that carry.
 
 Certify the half adder to unlock **One more from next door**. Two copies add A and B, then add the incoming carry. Complete the carry wiring to the OR gate, inspect the two intermediate outputs, and test all eight input combinations. The carry wiring saves in the browser.
 
