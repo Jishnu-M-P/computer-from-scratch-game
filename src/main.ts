@@ -626,8 +626,16 @@ const cpuWires = { ...readyCpuWiring, jump: false };
 let cpuTrace: string[] = [];
 let previousTrace: string[] = [];
 let cpuFeedback = '';
+let cpuTimer: number | undefined;
+let runPulses = 0;
+
+function stopCpuRun() {
+  if (cpuTimer !== undefined) window.clearInterval(cpuTimer);
+  cpuTimer = undefined;
+}
 
 function restartCpu() {
+  stopCpuRun();
   if (cpuTrace.length) previousTrace = cpuTrace;
   cpuTrace = [];
   cpuState = resetCpu();
@@ -638,13 +646,22 @@ function clockCpu(rows: readonly number[], state: CpuState, wires: CpuWiring, st
   return nextCpuState(state, readWord(rows, state.pc, false), wires, stuckHigh);
 }
 
+function cpuSummary() {
+  const active = readWord(programRows, cpuState.pc, false);
+  const instruction = ['LOAD', 'ADD', 'JNZ', 'HALT'][active >> 4];
+  const next = cpuState.halted ? 'Halted' : `Next: ${instruction} ${active & 15}`;
+  return `Row ${cpuState.pc} · Accumulator ${cpuState.accumulator.toString(2).padStart(4, '0')} · ${next}.`;
+}
+
 function renderCpu(app: HTMLElement) {
   const panel = app.querySelector<HTMLElement>('#cpu');
   if (!panel) return;
   panel.hidden = !carryWires.every(Boolean) || !links.every(Boolean);
-  if (panel.hidden) return;
-  const active = readWord(programRows, cpuState.pc, false);
-  const instruction = ['LOAD', 'ADD', 'JNZ', 'HALT'][active >> 4];
+  if (panel.hidden) {
+    stopCpuRun();
+    return;
+  }
+  const running = cpuTimer !== undefined;
   const wires = [['accumulator', 'Write accumulator'], ['jump', 'Route a taken jump to the counter'], ['halt', 'Latch halt']] as const;
 
   panel.innerHTML = `
@@ -652,11 +669,12 @@ function renderCpu(app: HTMLElement) {
     <p>The counter now addresses the program switches above. Connect the control signals and step the computer. Editing a program switch or a CPU wire resets the CPU and keeps the previous trace.</p>
     <fieldset><legend>CPU connections</legend>${wires.map(([key, label]) =>
       `<label><input type="checkbox" data-cpu-wire="${key}" ${cpuWires[key] ? 'checked' : ''}> ${label} </label>`).join('')}</fieldset>
-    <p>Row ${cpuState.pc} · Accumulator <code>${cpuState.accumulator.toString(2).padStart(4, '0')}</code> · ${cpuState.halted ? 'Halted' : `Next: ${instruction} ${active & 15}`}.</p>
-    <button class="quiet" id="cpu-step" ${cpuState.halted ? 'disabled' : ''}>Step</button>
-    <button class="quiet" id="cpu-run" ${cpuState.halted ? 'disabled' : ''}>Run up to 64 pulses</button>
+    <p id="cpu-current">${cpuSummary()}</p>
+    <button class="quiet" id="cpu-step" ${cpuState.halted || running ? 'disabled' : ''}>Step</button>
+    <button class="quiet" id="cpu-run" ${cpuState.halted || running ? 'disabled' : ''}>Run up to 64 pulses</button>
+    <button class="quiet" id="cpu-pause" ${running ? '' : 'disabled'}>Pause</button>
     <button class="quiet" id="cpu-reset">Reset CPU</button>
-    <button class="quiet" id="cpu-check">Test wiring</button>
+    <button class="quiet" id="cpu-check" ${running ? 'disabled' : ''}>Test wiring</button>
     <p role="status">${cpuFeedback}</p>
     ${cpuTrace.length ? `<details open><summary>Trace</summary><ol>${cpuTrace.map(line => `<li>${line}</li>`).join('')}</ol></details>` : ''}
     ${previousTrace.length ? `<details><summary>Previous trace</summary><ol>${previousTrace.map(line => `<li>${line}</li>`).join('')}</ol></details>` : ''}`;
@@ -668,17 +686,13 @@ function renderCpu(app: HTMLElement) {
     else control?.focus();
   }
 
-  function run(limit: number, selector: string) {
-    for (let step = 0; step < limit && !cpuState.halted; step++) {
-      const before = cpuState;
-      const word = readWord(programRows, before.pc, false);
-      cpuState = clockCpu(programRows, before, cpuWires);
-      const action = ['LOAD', 'ADD', 'JNZ', 'HALT'][word >> 4];
-      cpuTrace.push(`Row ${before.pc}: ${action} ${word & 15}. Accumulator ${before.accumulator} → ${cpuState.accumulator}. Next row ${cpuState.pc}.`);
-    }
-    cpuTrace = cpuTrace.slice(-64);
-    cpuFeedback = cpuState.halted ? 'CPU halted.' : limit === 1 ? 'One pulse committed.' : 'Paused after 64 pulses.';
-    refresh(selector);
+  function commitPulse() {
+    const before = cpuState;
+    const word = readWord(programRows, before.pc, false);
+    cpuState = nextCpuState(before, word, cpuWires);
+    const action = ['LOAD', 'ADD', 'JNZ', 'HALT'][word >> 4];
+    cpuTrace.push(`Row ${before.pc}: ${action} ${word & 15}. Accumulator ${before.accumulator} → ${cpuState.accumulator}. Next row ${cpuState.pc}.`);
+    if (cpuTrace.length > 64) cpuTrace.shift();
   }
 
   panel.onchange = (event) => {
@@ -690,8 +704,34 @@ function renderCpu(app: HTMLElement) {
     restartCpu();
     refresh(`[data-cpu-wire="${key}"]`);
   };
-  panel.querySelector<HTMLButtonElement>('#cpu-step')!.onclick = () => run(1, '#cpu-step');
-  panel.querySelector<HTMLButtonElement>('#cpu-run')!.onclick = () => run(64, '#cpu-run');
+  panel.querySelector<HTMLButtonElement>('#cpu-step')!.onclick = () => {
+    commitPulse();
+    cpuFeedback = cpuState.halted ? 'CPU halted.' : 'One pulse committed.';
+    refresh('#cpu-step');
+  };
+  panel.querySelector<HTMLButtonElement>('#cpu-run')!.onclick = () => {
+    runPulses = 0;
+    cpuFeedback = 'Running. Pause to inspect the current state.';
+    cpuTimer = window.setInterval(() => {
+      commitPulse();
+      runPulses++;
+      if (!cpuState.halted && runPulses < 64) {
+        const current = app.querySelector<HTMLElement>('#cpu-current');
+        if (current) current.textContent = cpuSummary();
+        return;
+      }
+      stopCpuRun();
+      cpuFeedback = cpuState.halted ? 'CPU halted.' : 'Paused after 64 pulses.';
+      if (document.activeElement?.id === 'cpu-pause') refresh(cpuState.halted ? '#cpu-reset' : '#cpu-run');
+      else renderCpu(app);
+    }, 160);
+    refresh('#cpu-pause');
+  };
+  panel.querySelector<HTMLButtonElement>('#cpu-pause')!.onclick = () => {
+    stopCpuRun();
+    cpuFeedback = `Paused after ${runPulses} pulses. Step or Run to continue.`;
+    refresh('#cpu-run');
+  };
   panel.querySelector<HTMLButtonElement>('#cpu-reset')!.onclick = () => {
     restartCpu();
     refresh('#cpu-reset');
