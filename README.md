@@ -4,7 +4,7 @@
 
 A storm has cut the radio link across a river. The ferry crew can still see four lamps on the workshop roof. Start with a switch and a lamp. By the last crossing, the computer you built will run a countdown. Then the crew will change the job, and you will change only the program.
 
-**Stage — design and planning.** This repository contains the specification for an original, single-player browser game. Implementation starts in a later pass. *Four Lamps* is the working title.
+**Stage — first playable prototype.** The first three missions are implemented as a static browser game. *Four Lamps* is the working title.
 
 ## What the player builds
 
