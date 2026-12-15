@@ -135,13 +135,13 @@ try {
 let operands: [number, number] = [3, 5];
 let rippleFeedback = '';
 
-function ripple(a: number, b: number) {
+function ripple(a: number, b: number, carryLinks = links) {
   let carry: Bit = 0;
   let sum = 0;
   const columns = weights.map((weight, index) => {
     const left: Bit = a & weight ? 1 : 0;
     const right: Bit = b & weight ? 1 : 0;
-    const incoming: Bit = index > 0 && links[index - 1] ? carry : 0;
+    const incoming: Bit = index > 0 && carryLinks[index - 1] ? carry : 0;
     const stage = fullAdder([left, right, incoming], [true, true]);
     carry = stage.carry;
     sum += weight * stage.second.sum;
@@ -322,7 +322,7 @@ type CounterMode = 'next' | 'jump' | 'hold';
 function counterInput(row: number, mode: CounterMode, target: number, highWire: boolean): number {
   if (mode === 'hold') return row;
   if (mode === 'jump') return target;
-  return ripple(row, 1).sum & (highWire ? 7 : 3);
+  return ripple(row, 1, [true, true, true]).sum & (highWire ? 7 : 3);
 }
 
 let row = 0;
@@ -609,7 +609,7 @@ function nextCpuState(state: CpuState, word: number, wires: CpuWiring, stuckHigh
     : counterInput(pc, 'next', 0, true);
   let data = accumulator;
   if (wires.accumulator && flags.load) data = operand;
-  if (wires.accumulator && flags.add) data = ripple(accumulator, operand).sum;
+  if (wires.accumulator && flags.add) data = ripple(accumulator, operand, [true, true, true]).sum;
   const currentBits = weights.map((weight): Bit => accumulator & weight ? 1 : 0);
   const inputBits = weights.map((weight): Bit => data & weight ? 1 : 0);
   const stored = pulseRegister(currentBits, inputBits, 'load')
@@ -733,6 +733,15 @@ function sameCpuState(actual: CpuState, expected: CpuState): boolean {
     actual.halted === expected.halted;
 }
 
+let savedCountdown: number[] | undefined;
+let savedDispatchRows: number[][] = [];
+
+function saveMissionProgress(message: string): string {
+  try { saveWorkshop(); }
+  catch { return message + ' Browser storage is unavailable. Download a workshop backup to keep this progress.'; }
+  return message;
+}
+
 let capturedCountdown: number[] | undefined;
 let countdownTrace: CpuState[] = [];
 let faultTrace: CpuState[] = [];
@@ -822,6 +831,10 @@ function renderCountdown(app: HTMLElement) {
     countdownFeedback = firstDifference >= 0
       ? `First divergence at pulse ${firstDifference + 1}. Compare the next row while the lamps still show zero.`
       : faultTrace.length === 8 ? 'Repair verified. Both boards count down and halt on the same pulse.' : 'The traces match so far.';
+    if (faultRepaired && firstDifference < 0 && faultTrace.length === 8) {
+      savedCountdown = [...capturedCountdown];
+      countdownFeedback = saveMissionProgress(countdownFeedback);
+    }
     refresh(firstDifference >= 0 ? '#countdown-repair' : '#countdown-fault-step');
   };
 }
@@ -891,9 +904,11 @@ function renderDispatch(app: HTMLElement) {
       dispatchAttempt = runDispatch(programRows, frozenDispatchWires);
       if (passesDispatch(dispatchAttempt, job.events)) {
         completedDispatch.push(dispatchAttempt);
+        savedDispatchRows.push([...programRows]);
         dispatchAttempt = undefined;
         dispatchFeedback = completedDispatch.length === 2
           ? 'Both jobs passed.' : 'First job passed. Edit the switches for the next dispatch.';
+        dispatchFeedback = saveMissionProgress(dispatchFeedback);
       } else if (!dispatchAttempt.halted) {
         dispatchFeedback = 'The program did not halt within 64 pulses.';
       } else {
@@ -909,8 +924,9 @@ function renderDispatch(app: HTMLElement) {
   const reset = panel.querySelector<HTMLButtonElement>('#dispatch-reset');
   if (reset) reset.onclick = () => {
     completedDispatch = [];
+    savedDispatchRows = [];
     dispatchAttempt = undefined;
-    dispatchFeedback = '';
+    dispatchFeedback = saveMissionProgress('Ready to try both jobs again.');
     renderDispatch(app);
     panel.querySelector<HTMLButtonElement>('#dispatch-check')?.focus();
   };
@@ -923,6 +939,8 @@ type WorkshopSave = {
   carryWires: boolean[];
   links: boolean[];
   programRows: number[];
+  countdown?: number[];
+  dispatch?: number[][];
 };
 
 const workshopKey = 'four-lamps.workshop.v1';
@@ -950,7 +968,24 @@ function parseWorkshop(raw: string): WorkshopSave | undefined {
         !data.programRows.every((word: unknown) =>
           typeof word === 'number' && Number.isInteger(word) && word >= 0 && word < 64)) return;
 
+    const validRows = (rows: unknown): rows is number[] =>
+      Array.isArray(rows) && rows.length === 8 &&
+      rows.every(word => Number.isInteger(word) && word >= 0 && word < 64);
+
+    let countdown: number[] | undefined;
+    if (data.countdown !== undefined) {
+      if (!validRows(data.countdown)) return;
+      const trace: CpuState[] = [];
+      for (let edge = 0; edge < 8; edge++) stepCountdown(data.countdown, trace, false);
+      if (trace.length !== 8 || !trace.every((state, i) => sameCpuState(state, countdownExpected[i]))) return;
+      countdown = data.countdown;
+    }
+    const dispatch = data.dispatch === undefined ? [] : data.dispatch;
+    if (!Array.isArray(dispatch) || dispatch.length > dispatchJobs.length ||
+        (dispatch.length > 0 && !countdown) || !dispatch.every(validRows)) return;
+
     return {
+      countdown, dispatch,
       format: 'four-lamps-workshop', version: 1,
       progress: { version: 1, solved: board.solved, selected: board.selected, wires },
       carryWires: data.carryWires, links: data.links, programRows: data.programRows,
@@ -961,7 +996,7 @@ function parseWorkshop(raw: string): WorkshopSave | undefined {
 }
 
 function workshopSnapshot(): WorkshopSave {
-  return { format: 'four-lamps-workshop', version: 1, progress, carryWires, links, programRows };
+  return { format: 'four-lamps-workshop', version: 1, progress, carryWires, links, programRows, countdown: savedCountdown, dispatch: savedDispatchRows };
 }
 
 function saveWorkshop() {
@@ -978,6 +1013,23 @@ function restoreWorkshop() {
       return;
     }
     ({ progress, carryWires, links, programRows } = record);
+    if (record.countdown) {
+      savedCountdown = capturedCountdown = record.countdown;
+      for (let edge = 0; edge < 8; edge++) stepCountdown(record.countdown, countdownTrace, false);
+      faultTrace = [...countdownTrace];
+      faultRepaired = true;
+      countdownFeedback = 'Verified countdown and repair restored.';
+    }
+    // Replay saved submissions with the verified arithmetic and control paths.
+    if (record.dispatch?.length) {
+      for (const [index, rows] of record.dispatch.entries()) {
+        const run = runDispatch(rows, readyCpuWiring);
+        if (!passesDispatch(run, dispatchJobs[index].events)) break;
+        savedDispatchRows.push(rows);
+        completedDispatch.push(run);
+      }
+      if (completedDispatch.length) frozenDispatchWires = Object.freeze({ ...readyCpuWiring });
+    }
   } catch { /* The game can still run without browser storage. */ }
 }
 
@@ -1073,7 +1125,7 @@ function render() {
       <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <section class="build panel" aria-labelledby="backup-title">
         <h2 id="backup-title">Workshop backup</h2>
-        <p>Download or restore the saved boards and program switches. Live registers, traces and practice progress reset on reload.</p>
+        <p>Download or restore the saved boards and program switches. Completed countdown and dispatch jobs are included. Live registers and unfinished practice reset on reload.</p>
         <button class="quiet" id="backup-export">Download backup</button>
         <p><label>Restore backup <input id="backup-import" type="file" accept=".json,application/json"></label></p>
         <p id="backup-status" role="status"></p>
