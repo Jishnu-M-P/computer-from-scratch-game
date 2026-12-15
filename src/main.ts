@@ -1160,6 +1160,92 @@ function renderOneLight(app: HTMLElement) {
   };
 }
 
+type ContactSource = 'low' | 'high' | 'b';
+type ContactJob = 'empty' | 'either';
+const sourceNames: Record<ContactSource, string> = { low: '0 rail', high: '1 rail', b: 'Shed B' };
+const contactWiring: Record<ContactJob, [ContactSource, ContactSource]> = {
+  empty: ['low', 'high'],
+  either: ['low', 'high'],
+};
+const contactPassed: Record<ContactJob, boolean> = { empty: false, either: false };
+let contactJob: ContactJob = 'empty';
+let contactInputs: [Bit, Bit] = [0, 0];
+let contactFeedback = '';
+
+function contactOutput(wiring: readonly [ContactSource, ContactSource], a: Bit, b: Bit): Bit {
+  const selected = wiring[a];
+  return selected === 'b' ? b : selected === 'high' ? 1 : 0;
+}
+
+function renderContact(app: HTMLElement) {
+  const panel = app.querySelector<HTMLElement>('#controlled-contact');
+  if (!panel) return;
+  const wiring = contactWiring[contactJob];
+  const [a, b] = contactInputs;
+  panel.innerHTML = `
+    <h2>A switch moves a switch</h2>
+    <p>Shed A chooses which contact reaches the lamp. At 0 the lower input is selected, and at 1 the upper input is selected.</p>
+    <label>Job <select id="contact-job">
+      <option value="empty" ${contactJob === 'empty' ? 'selected' : ''}>Report an empty Shed A</option>
+      <option value="either" ${contactJob === 'either' ? 'selected' : ''}>Report either shed</option>
+    </select></label>
+    <p>${contactJob === 'empty' ? 'Make the lamp turn on only when A is off.' : 'Make the lamp turn on when A or B is on.'}</p>
+    <fieldset><legend>Input signals</legend>
+      <label><input type="checkbox" id="contact-a" ${a ? 'checked' : ''}> Shed A</label>
+      <label><input type="checkbox" id="contact-b" ${b ? 'checked' : ''}> Shed B</label>
+    </fieldset>
+    <fieldset><legend>Data contacts</legend>
+      ${wiring.map((source, index) => `<label>${index ? 'Upper (A = 1)' : 'Lower (A = 0)'}
+        <select id="contact-data-${index}">
+          ${(Object.keys(sourceNames) as ContactSource[]).map(key =>
+            `<option value="${key}" ${key === source ? 'selected' : ''}>${sourceNames[key]}</option>`).join('')}
+        </select></label>`).join(' ')}
+    </fieldset>
+    <p>Selected source: ${sourceNames[wiring[a]]}. Lamp: ${contactOutput(wiring, a, b)}.</p>
+    <button class="quiet" id="contact-swap">Swap data contacts</button>
+    <button class="quiet" id="contact-check">Test this job</button>
+    <p>Verified parts: ${contactPassed.empty ? 'Inverter' : 'Inverter pending'} · ${contactPassed.either ? 'OR' : 'OR pending'}.</p>
+    <p role="status">${contactFeedback}</p>`;
+
+  function refresh(id: string) {
+    renderContact(app);
+    panel?.querySelector<HTMLElement>('#' + id)?.focus({ preventScroll: true });
+  }
+  panel.onchange = (event) => {
+    const control = event.target;
+    if (control instanceof HTMLSelectElement) {
+      if (control.id === 'contact-job') contactJob = control.value as ContactJob;
+      else {
+        wiring[control.id === 'contact-data-0' ? 0 : 1] = control.value as ContactSource;
+        contactPassed[contactJob] = false;
+      }
+    } else if (control instanceof HTMLInputElement) {
+      contactInputs[control.id === 'contact-a' ? 0 : 1] = control.checked ? 1 : 0;
+    } else return;
+    contactFeedback = '';
+    refresh(control.id);
+  };
+  panel.querySelector<HTMLButtonElement>('#contact-swap')!.onclick = () => {
+    [wiring[0], wiring[1]] = [wiring[1], wiring[0]];
+    contactPassed[contactJob] = false;
+    contactFeedback = 'Contacts swapped. Flip A and watch which source reaches the lamp.';
+    refresh('contact-swap');
+  };
+  panel.querySelector<HTMLButtonElement>('#contact-check')!.onclick = () => {
+    const cases: [Bit, Bit][] = [[0, 0], [0, 1], [1, 0], [1, 1]];
+    const expected = (a: Bit, b: Bit) => contactJob === 'empty' ? 1 - a : a | b;
+    const failed = cases.find(([a, b]) => contactOutput(wiring, a, b) !== expected(a, b));
+    contactPassed[contactJob] = !failed;
+    if (failed) {
+      contactInputs = failed;
+      contactFeedback = `A = ${failed[0]}, B = ${failed[1]}: expected lamp ${expected(...failed)}. Check the selected contact.`;
+    } else {
+      contactFeedback = contactJob === 'empty' ? 'Inverter verified.' : 'OR verified.';
+    }
+    refresh('contact-check');
+  };
+}
+
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
@@ -1185,6 +1271,7 @@ function render() {
         <p class="lede">Crates can arrive at either shed—or both at once. Build a circuit that counts them without losing an arrival.</p>
       </section>
       <section id="one-light" class="scene panel"></section>
+      <section id="controlled-contact" class="build panel"></section>
       <section class="scene panel" aria-label="Two shed input controls">
         <div class="scene-head"><div><span class="step">01 / THE ARRIVALS</span><h2>What came in?</h2></div><button class="quiet" id="random">↻ Surprise me</button></div>
         <div class="sheds">
@@ -1230,6 +1317,7 @@ function render() {
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
   renderOneLight(app);
+  renderContact(app);
   renderFullAdder(app);
   renderRipple(app);
   renderRegister(app);
