@@ -102,6 +102,7 @@ function renderFullAdder(app: HTMLElement) {
     renderDecoder(app);
     renderCpu(app);
     renderCountdown(app);
+    renderDispatch(app);
     panel.querySelector<HTMLInputElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-full')!.onclick = () => {
@@ -195,6 +196,7 @@ function renderRipple(app: HTMLElement) {
     renderDecoder(app);
     renderCpu(app);
     renderCountdown(app);
+    renderDispatch(app);
     panel.querySelector<HTMLElement>(key)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#check-ripple')!.onclick = () => {
@@ -216,6 +218,7 @@ function renderRipple(app: HTMLElement) {
     renderDecoder(app);
     renderCpu(app);
     renderCountdown(app);
+    renderDispatch(app);
     panel.querySelector<HTMLButtonElement>('#check-ripple')?.focus();
   };
 }
@@ -285,6 +288,7 @@ function renderRegister(app: HTMLElement) {
     renderDecoder(app);
     renderCpu(app);
     renderCountdown(app);
+    renderDispatch(app);
     panel.querySelector<HTMLElement>(selector)?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#pulse-register')!.onclick = () => {
@@ -296,6 +300,7 @@ function renderRegister(app: HTMLElement) {
     renderDecoder(app);
     renderCpu(app);
     renderCountdown(app);
+    renderDispatch(app);
     panel.querySelector<HTMLButtonElement>('#pulse-register')?.focus();
   };
   panel.querySelector<HTMLButtonElement>('#reset-register')!.onclick = () => {
@@ -307,6 +312,7 @@ function renderRegister(app: HTMLElement) {
     renderDecoder(app);
     renderCpu(app);
     renderCountdown(app);
+    renderDispatch(app);
     panel.querySelector<HTMLButtonElement>('#reset-register')?.focus();
   };
 }
@@ -464,6 +470,7 @@ function renderProgramStore(app: HTMLElement) {
     renderDecoder(app);
     renderCpu(app);
     renderCountdown(app);
+    renderDispatch(app);
     panel?.querySelector<HTMLElement>(selector)?.focus();
   }
 
@@ -771,6 +778,7 @@ function renderCountdown(app: HTMLElement) {
 
   function refresh(selector: string) {
     renderCountdown(app);
+    renderDispatch(app);
     const control = panel?.querySelector<HTMLElement>(selector);
     if (control?.matches(':disabled')) panel?.querySelector<HTMLElement>('#countdown-start')?.focus();
     else control?.focus();
@@ -818,6 +826,96 @@ function renderCountdown(app: HTMLElement) {
   };
 }
 
+const dispatchJobs = [
+  { title: 'Add 3 and 5', brief: 'Load 3, add 5, then halt. The lamps must show 3 and then 8.', events: ['LOAD 3 → 3', 'ADD 5 → 8', 'HALT → 8'] },
+  { title: 'Recount the manifest', brief: 'Load 4, add 3 twice, then halt. The lamps must show 4, 7, then 10.', events: ['LOAD 4 → 4', 'ADD 3 → 7', 'ADD 3 → 10', 'HALT → 10'] },
+] as const;
+
+function runDispatch(rows: readonly number[], wires: CpuWiring) {
+  let state = resetCpu();
+  const events: string[] = [];
+  let pulses = 0;
+  while (!state.halted && pulses < 64) {
+    const word = readWord(rows, state.pc, false);
+    const op = word >> 4;
+    const operand = word & 15;
+    state = nextCpuState(state, word, wires);
+    pulses++;
+    if (op === 0) events.push(`LOAD ${operand} → ${state.accumulator}`);
+    if (op === 1) events.push(`ADD ${operand} → ${state.accumulator}`);
+    if (state.halted) events.push(`HALT → ${state.accumulator}`);
+  }
+  return { events, pulses, halted: state.halted };
+}
+
+function passesDispatch(run: ReturnType<typeof runDispatch>, expected: readonly string[]) {
+  return run.halted && run.events.length === expected.length &&
+    expected.every((event, index) => event === run.events[index]);
+}
+
+let frozenDispatchWires: Readonly<CpuWiring> | undefined;
+let completedDispatch: ReturnType<typeof runDispatch>[] = [];
+let dispatchAttempt: ReturnType<typeof runDispatch> | undefined;
+let dispatchFeedback = '';
+
+function renderDispatch(app: HTMLElement) {
+  const panel = app.querySelector<HTMLElement>('#dispatch');
+  if (!panel) return;
+  const countdownPassed = faultRepaired && faultTrace.length === 8 &&
+    faultTrace.every((state, index) => sameCpuState(state, countdownExpected[index]));
+  panel.hidden = !carryWires.every(Boolean) || !links.every(Boolean) || (!countdownPassed && !frozenDispatchWires);
+  if (panel.hidden) return;
+  const job = dispatchJobs[completedDispatch.length];
+  const eventList = (events: readonly string[]) => `<ol>${events.map(event => `<li>${event}</li>`).join('')}</ol>`;
+
+  panel.innerHTML = `
+    <h2>A different manifest</h2>
+    <p>Use the same CPU for both jobs. Change the program in the switch board above. Each check starts at row 0 with the accumulator cleared and runs for at most 64 pulses.</p>
+    ${job ? `
+      <h3>${job.title}</h3><p>${job.brief} Jumps are allowed between the requested events.</p>
+      <button class="quiet" id="dispatch-check">${frozenDispatchWires ? 'Run this program' : 'Lock tested wiring and run'}</button>
+    ` : '<p>Both jobs completed on the same hardware.</p><button class="quiet" id="dispatch-reset">Try both jobs again</button>'}
+    <p role="status">${dispatchFeedback}</p>
+    ${dispatchAttempt ? `<h3>Latest attempt</h3>
+      <p>${dispatchAttempt.halted ? 'Halted' : 'Pulse limit reached'} after ${dispatchAttempt.pulses} pulses.</p>
+      ${eventList(dispatchAttempt.events)}` : ''}
+    ${completedDispatch.map((result, index) => `<details><summary>${dispatchJobs[index].title} passed</summary>
+      ${eventList(result.events)}</details>`).join('')}`;
+
+  const check = panel.querySelector<HTMLButtonElement>('#dispatch-check');
+  if (check && job) check.onclick = () => {
+    if (!frozenDispatchWires && !Object.values(cpuWires).every(Boolean)) {
+      dispatchFeedback = 'Connect all three CPU wires in Close the loop before locking the board.';
+    } else {
+      frozenDispatchWires ??= Object.freeze({ ...cpuWires });
+      dispatchAttempt = runDispatch(programRows, frozenDispatchWires);
+      if (passesDispatch(dispatchAttempt, job.events)) {
+        completedDispatch.push(dispatchAttempt);
+        dispatchAttempt = undefined;
+        dispatchFeedback = completedDispatch.length === 2
+          ? 'Both jobs passed.' : 'First job passed. Edit the switches for the next dispatch.';
+      } else if (!dispatchAttempt.halted) {
+        dispatchFeedback = 'The program did not halt within 64 pulses.';
+      } else {
+        const mismatch = job.events.findIndex((event, index) => event !== dispatchAttempt?.events[index]);
+        dispatchFeedback = mismatch >= 0
+          ? `At event ${mismatch + 1}, expected ${job.events[mismatch]}.`
+          : 'The program performed extra events.';
+      }
+    }
+    renderDispatch(app);
+    panel.querySelector<HTMLButtonElement>('#dispatch-check, #dispatch-reset')?.focus();
+  };
+  const reset = panel.querySelector<HTMLButtonElement>('#dispatch-reset');
+  if (reset) reset.onclick = () => {
+    completedDispatch = [];
+    dispatchAttempt = undefined;
+    dispatchFeedback = '';
+    renderDispatch(app);
+    panel.querySelector<HTMLButtonElement>('#dispatch-check')?.focus();
+  };
+}
+
 function render() {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
@@ -862,7 +960,7 @@ function render() {
       </section>
       <section class="check-row"><button class="check-button" id="check">TEST THE CIRCUIT <span>→</span></button><button class="reset" id="reset">Reset board</button><p>Test every possible arrival pair. <span>4 combinations.</span></p></section>
       ${progress.solved ? `<section class="earned panel"><span class="earned-mark">✓</span><div><span class="step">PART CERTIFIED · REVISION 1</span><h2>Half adder added to your kit.</h2><p>It has two useful outputs: the ones place tells whether exactly one crate arrived; the carry place tells whether both arrived. Come back any time to inspect or rebuild it.</p></div></section>` : ''}
-      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section><section id="cpu" class="build panel" hidden></section><section id="countdown" class="build panel" hidden></section>' : ''}
+      ${progress.solved ? '<section id="full-adder" class="build panel"></section><section id="ripple" class="build panel" hidden></section><section id="register" class="build panel" hidden></section><section id="counter" class="build panel" hidden></section><section id="program-store" class="build panel" hidden></section><section id="decoder" class="build panel" hidden></section><section id="cpu" class="build panel" hidden></section><section id="countdown" class="build panel" hidden></section><section id="dispatch" class="build panel" hidden></section>' : ''}
       <details class="learn panel"><summary><span><span class="step">FIELD GUIDE</span><b>Why do we need two lamps?</b></span><span class="disclosure">+</span></summary><div class="guide"><p>A single lamp can show either zero or one. But two arrivals make the count <b>two</b>, which needs two binary places: <code>10</code>. The right lamp is the ones place; the left lamp is the twos place.</p><p>When one crate arrives, turn on ONES. When both arrive, turn off ONES and turn on TWOS. A half adder uses two simple rules to do this for every case.</p><table><thead><tr><th>Shed A</th><th>Shed B</th><th>Count</th><th>TWOS</th><th>ONES</th></tr></thead><tbody><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr><tr><td>1</td><td>1</td><td>2</td><td>1</td><td>0</td></tr></tbody></table></div></details>
       <footer><span>FOUR LAMPS <i>·</i> LEARN BY BUILDING</span><span>YOUR WORK SAVES ON THIS DEVICE</span></footer>
     </main>`;
@@ -874,6 +972,7 @@ function render() {
   renderDecoder(app);
   renderCpu(app);
   renderCountdown(app);
+  renderDispatch(app);
   app.querySelectorAll<HTMLButtonElement>('[data-arrival]').forEach(btn => btn.onclick = () => {
     const i = Number(btn.dataset.arrival) as 0 | 1; arrivals[i] = arrivals[i] ? 0 : 1;
     notice = 'Input changed. Watch both output lamps respond.'; noticeKind = 'info'; render();
