@@ -23,7 +23,7 @@ Connect the shed switch output to the roof lamp input. Flip the switch, then unp
 
 ## A switch moves a switch
 
-Use Shed A to select one of two data contacts. Wire the contacts to the fixed rails or Shed B to build an inverter and an OR circuit. Test each job, then swap the data contacts to see which cases break. Verification for this practice board lasts for the current session.
+Use Shed A to select one of two data contacts. Wire the contacts to the fixed rails or Shed B to build an inverter and an OR circuit. Test each job, then swap the data contacts to see which cases break. Verified wiring is saved separately from practice edits and included in workshop backups. Use **Restore verified wiring** to copy it back to the practice board. The half-adder bench uses the verified OR circuit when you select OR.
 
 ## Two sheds
 
