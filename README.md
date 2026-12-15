@@ -17,7 +17,11 @@ npm run dev
 
 Open the local URL printed by Vite. To make a production build, run `npm run build`; to serve that build locally, run `npm run preview`.
 
-## First lesson
+## One light
+
+Connect the shed switch output to the roof lamp input. Flip the switch, then unplug the wire to compare an off signal with a missing signal. This practice board resets on reload.
+
+## Two sheds
 
 1. Toggle Shed A and Shed B to create arrivals.
 2. Select a logic part and connect it to ONES or TWOS.
