@@ -1012,6 +1012,7 @@ type WorkshopSave = {
   dispatch?: number[][];
   contacts?: Partial<Record<ContactJob, ContactWiring>>;
   halfAdder?: HalfAdderPart;
+  lamp?: { input: Bit; connected: boolean; unlocked: boolean; junction: boolean; roof: boolean };
 };
 
 const workshopKey = 'four-lamps.workshop.v1';
@@ -1059,6 +1060,7 @@ function parseWorkshop(raw: string): WorkshopSave | undefined {
 
     return {
       countdown, dispatch, contacts: parseCertifiedContacts(data.contacts),
+      lamp: parseLampPractice(data.lamp),
       halfAdder: board.solved && (data.halfAdder === undefined ||
         (data.halfAdder?.sum === 'xor' && data.halfAdder?.carry === 'and')) ? referenceHalfAdder : undefined,
       format: 'four-lamps-workshop', version: 1,
@@ -1071,7 +1073,9 @@ function parseWorkshop(raw: string): WorkshopSave | undefined {
 }
 
 function workshopSnapshot(): WorkshopSave {
-  return { format: 'four-lamps-workshop', version: 1, progress, carryWires, links, programRows, countdown: savedCountdown, dispatch: savedDispatchRows, contacts: certifiedContacts, halfAdder: certifiedHalfAdder };
+  return { format: 'four-lamps-workshop', version: 1, progress, carryWires, links, programRows, countdown: savedCountdown, dispatch: savedDispatchRows, contacts: certifiedContacts, halfAdder: certifiedHalfAdder,
+    lamp: { input: lightSwitch, connected: lampConnected, unlocked: lightPracticeUnlocked,
+      junction: relayLeadConnected, roof: roofLeadConnected } };
 }
 
 function showSaveConflict() {
@@ -1105,6 +1109,10 @@ function restoreWorkshop() {
     }
     ({ progress, carryWires, links, programRows, halfAdder: certifiedHalfAdder } = record);
     progress.solved = Boolean(certifiedHalfAdder);
+    if (record.lamp) {
+      ({ input: lightSwitch, connected: lampConnected, unlocked: lightPracticeUnlocked,
+        junction: relayLeadConnected, roof: roofLeadConnected } = record.lamp);
+    }
     for (const job of ['empty', 'either'] as const) {
       const wiring = record.contacts?.[job];
       if (wiring) certifiedContacts[job] = wiring;
@@ -1181,6 +1189,15 @@ let lightPracticeUnlocked = false;
 let relayLeadConnected = false;
 let roofLeadConnected = true;
 
+function parseLampPractice(value: unknown): WorkshopSave['lamp'] {
+  if (!value || typeof value !== 'object') return;
+  const { input, connected, unlocked, junction, roof } = value as Record<string, unknown>;
+  if ((input === 0 || input === 1) && typeof connected === 'boolean' &&
+      typeof unlocked === 'boolean' && typeof junction === 'boolean' && typeof roof === 'boolean') {
+    return { input, connected, unlocked, junction, roof };
+  }
+}
+
 function renderOneLight(app: HTMLElement) {
   const panel = app.querySelector<HTMLElement>('#one-light');
   if (!panel) return;
@@ -1209,6 +1226,8 @@ function renderOneLight(app: HTMLElement) {
     ` : ''}`;
 
   function refresh(id: string) {
+    try { saveWorkshop(); }
+    catch { lightFeedback = 'These changes could not be saved. Download a workshop backup to keep them.'; }
     renderOneLight(app);
     panel?.querySelector<HTMLElement>(id)?.focus({ preventScroll: true });
   }
