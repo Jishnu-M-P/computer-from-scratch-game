@@ -21,7 +21,7 @@ Use **Jump to a lesson** near the top of the workshop to return to any available
 
 ## One light
 
-Connect the shed switch output to the roof lamp input. Flip the switch, then unplug the wire to compare an off signal with a missing signal. Use **Undo wiring** to reverse a connection or disconnection while keeping the current switch position. This practice board resets on reload.
+Connect the shed switch output to the roof lamp input. Flip the switch, then unplug the wire to compare an off signal with a missing signal. Use **Undo wiring** to reverse a connection or disconnection while keeping the current switch position. Passing the first check opens **Find the loose lead**. Follow the signal through the junction to locate the broken connection. This practice board resets on reload.
 
 ## A switch moves a switch
 
