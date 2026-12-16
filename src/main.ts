@@ -1177,6 +1177,9 @@ let lightSwitch: Bit = 0;
 let lampConnected = false;
 const lampWireHistory: boolean[] = [];
 let lightFeedback = '';
+let lightPracticeUnlocked = false;
+let relayLeadConnected = false;
+let roofLeadConnected = true;
 
 function renderOneLight(app: HTMLElement) {
   const panel = app.querySelector<HTMLElement>('#one-light');
@@ -1192,7 +1195,18 @@ function renderOneLight(app: HTMLElement) {
     <p>Switch output: ${lightSwitch}. Lamp input: ${signal ?? 'missing'}. Lamp: ${signal === 1 ? 'on' : 'off'}.</p>
     <button class="quiet" id="light-undo" ${lampWireHistory.length ? '' : 'disabled'}>Undo wiring</button>
     <button class="quiet" id="light-check">Test both switch positions</button>
-    <p role="status">${lightFeedback}</p>`;
+    <p role="status">${lightFeedback}</p>
+    ${lightPracticeUnlocked ? `
+      <h3>Find the loose lead</h3>
+      <p>The roof lamp has moved. Follow the signal from the shed through the junction and repair the missing connection.</p>
+      <fieldset><legend>Rearranged board</legend>
+        <label><input id="light-roof-lead" type="checkbox" ${roofLeadConnected ? 'checked' : ''}> Junction to roof lamp</label>
+        <label><input id="light-relay-lead" type="checkbox" ${relayLeadConnected ? 'checked' : ''}> Shed switch to junction</label>
+      </fieldset>
+      <p>Shed switch ${lightSwitch} → junction ${relayLeadConnected ? lightSwitch : 'missing'} →
+         roof input ${relayLeadConnected && roofLeadConnected ? lightSwitch : 'missing'}.</p>
+      <button class="quiet" id="light-repair-check">Test the repair</button>
+    ` : ''}`;
 
   function refresh(id: string) {
     renderOneLight(app);
@@ -1221,11 +1235,35 @@ function renderOneLight(app: HTMLElement) {
     refresh(lampWireHistory.length ? '#light-undo' : '#light-wire');
   };
   panel.querySelector<HTMLButtonElement>('#light-check')!.onclick = () => {
+    lightPracticeUnlocked ||= lampConnected;
     lightFeedback = lampConnected
       ? 'Both positions pass. The lamp follows the switch. Unplug the wire to see a missing input.'
       : 'The lamp input is missing in both positions. Connect the switch output to the lamp input.';
     refresh('#light-check');
   };
+  const roofLead = panel.querySelector<HTMLInputElement>('#light-roof-lead');
+  const relayLead = panel.querySelector<HTMLInputElement>('#light-relay-lead');
+  const repairCheck = panel.querySelector<HTMLButtonElement>('#light-repair-check');
+  if (roofLead && relayLead && repairCheck) {
+    roofLead.onchange = () => {
+      roofLeadConnected = roofLead.checked;
+      lightFeedback = '';
+      refresh('#light-roof-lead');
+    };
+    relayLead.onchange = () => {
+      relayLeadConnected = relayLead.checked;
+      lightFeedback = '';
+      refresh('#light-relay-lead');
+    };
+    repairCheck.onclick = () => {
+      lightFeedback = !relayLeadConnected
+        ? 'The junction has no signal. Check the lead from the shed switch.'
+        : !roofLeadConnected
+          ? 'The junction has a signal, but the roof input is missing. Check the lead to the lamp.'
+          : 'Repair verified. The roof now follows both switch positions.';
+      refresh('#light-repair-check');
+    };
+  }
 }
 
 type ContactSource = 'low' | 'high' | 'b';
