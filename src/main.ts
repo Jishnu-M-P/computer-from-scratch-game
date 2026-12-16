@@ -1015,6 +1015,8 @@ type WorkshopSave = {
 };
 
 const workshopKey = 'four-lamps.workshop.v1';
+let loadedWorkshop: string | null = null;
+let saveConflict = false;
 
 function parseWorkshop(raw: string): WorkshopSave | undefined {
   if (raw.length > 16_384) return;
@@ -1072,13 +1074,29 @@ function workshopSnapshot(): WorkshopSave {
   return { format: 'four-lamps-workshop', version: 1, progress, carryWires, links, programRows, countdown: savedCountdown, dispatch: savedDispatchRows, contacts: certifiedContacts, halfAdder: certifiedHalfAdder };
 }
 
+function showSaveConflict() {
+  saveConflict = true;
+  const warning = document.querySelector<HTMLElement>('#save-conflict');
+  if (warning) warning.hidden = false;
+}
+
 function saveWorkshop() {
-  localStorage.setItem(workshopKey, JSON.stringify(workshopSnapshot()));
+  if (localStorage.getItem(workshopKey) !== loadedWorkshop) {
+    showSaveConflict();
+    throw new Error('Another browser tab changed the saved workshop.');
+  }
+  const updated = JSON.stringify(workshopSnapshot());
+  localStorage.setItem(workshopKey, updated);
+  loadedWorkshop = updated;
+  saveConflict = false;
+  const warning = document.querySelector<HTMLElement>('#save-conflict');
+  if (warning) warning.hidden = true;
 }
 
 function restoreWorkshop() {
   try {
     const raw = localStorage.getItem(workshopKey);
+    loadedWorkshop = raw;
     if (!raw) return;
     const record = parseWorkshop(raw);
     if (!record) {
@@ -1340,6 +1358,7 @@ function render() {
   app.innerHTML = `
     <header class="topbar"><a class="brand" href="#" aria-label="Four Lamps home"><span class="brand-mark">4</span> FOUR LAMPS</a><span class="chapter">FIELD NOTE 01 <i>·</i> TWO SHEDS</span></header>
     <main>
+      <p id="save-conflict" role="status" ${saveConflict ? '' : 'hidden'}>The saved workshop changed in another tab. Download a backup of your work in this tab before reloading. <a href="#workshop-backup">Go to Workshop backup</a></p>
       <section class="intro">
         <p class="eyebrow">THE FERRY CROSSING · JOB 01</p>
         <h1>Two sheds.<br><em>One tally.</em></h1>
@@ -1492,6 +1511,10 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && event.target === document.body) {
     document.querySelector<HTMLButtonElement>('#check')?.click();
   }
+});
+window.addEventListener('storage', event => {
+  if (event.storageArea === localStorage && (event.key === workshopKey || event.key === null) &&
+      localStorage.getItem(workshopKey) !== loadedWorkshop) showSaveConflict();
 });
 restoreWorkshop();
 render();
