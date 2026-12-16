@@ -79,6 +79,8 @@ After verifying the countdown repair, open **A different manifest**. Lock the te
 
 ## Workshop backup
 
+If another tab changes the saved workshop, automatic saves from the older tab are blocked once the change is detected. Download a backup from that tab to keep its unsaved edits before reloading.
+
 Use **Download backup** to transfer your half-adder work, carry wiring and eight program rows to another browser. **Restore backup** validates the JSON and asks before replacing the saved workshop. Older browser saves load automatically and are combined into one record on the next edit. Backups also carry the verified countdown and passing dispatch programs. Live registers and unfinished practice reset on reload.
 
 ## Campaign goal
