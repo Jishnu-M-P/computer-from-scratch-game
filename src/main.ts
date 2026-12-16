@@ -1175,6 +1175,7 @@ function bindBackupControls(app: HTMLElement) {
 
 let lightSwitch: Bit = 0;
 let lampConnected = false;
+const lampWireHistory: boolean[] = [];
 let lightFeedback = '';
 
 function renderOneLight(app: HTMLElement) {
@@ -1189,6 +1190,7 @@ function renderOneLight(app: HTMLElement) {
       <label><input id="light-wire" type="checkbox" ${lampConnected ? 'checked' : ''}> Connect switch output to lamp input</label>
     </fieldset>
     <p>Switch output: ${lightSwitch}. Lamp input: ${signal ?? 'missing'}. Lamp: ${signal === 1 ? 'on' : 'off'}.</p>
+    <button class="quiet" id="light-undo" ${lampWireHistory.length ? '' : 'disabled'}>Undo wiring</button>
     <button class="quiet" id="light-check">Test both switch positions</button>
     <p role="status">${lightFeedback}</p>`;
 
@@ -1204,9 +1206,19 @@ function renderOneLight(app: HTMLElement) {
   };
   const wire = panel.querySelector<HTMLInputElement>('#light-wire')!;
   wire.onchange = () => {
+    if (lampConnected === wire.checked) return;
+    lampWireHistory.push(lampConnected);
+    if (lampWireHistory.length > 32) lampWireHistory.shift();
     lampConnected = wire.checked;
     lightFeedback = '';
     refresh('#light-wire');
+  };
+  panel.querySelector<HTMLButtonElement>('#light-undo')!.onclick = () => {
+    const previous = lampWireHistory.pop();
+    if (previous === undefined) return;
+    lampConnected = previous;
+    lightFeedback = previous ? 'Wire reconnected.' : 'Wire disconnected.';
+    refresh(lampWireHistory.length ? '#light-undo' : '#light-wire');
   };
   panel.querySelector<HTMLButtonElement>('#light-check')!.onclick = () => {
     lightFeedback = lampConnected
