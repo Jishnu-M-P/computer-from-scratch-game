@@ -480,10 +480,10 @@ function renderProgramStore(app: HTMLElement) {
       `<option value="${index}" ${index === readAddress ? 'selected' : ''}>${index.toString(2).padStart(3, '0')} (row ${index})</option>`).join('')}</select></label>
     <p><label><input type="checkbox" id="store-swap" ${swapAddressWires ? 'checked' : ''}> Swap address wires for weights 1 and 4</label></p>
     <div class="guide">
-      <table><caption>Program switches</caption>
+      <table class="program-switches"><caption>Program switches</caption>
         <thead><tr><th scope="col">Row</th>${headers.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
         <tbody>${programRows.map((value, index) => `<tr><th scope="row">${index}${index === physicalRow ? ' (read)' : ''}</th>
-          ${rowMasks.map((mask, column) => `<td><input type="checkbox" data-store-row="${index}" data-store-column="${column}" aria-label="Row ${index}, ${headers[column]}" ${value & mask ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}</tbody>
+          ${rowMasks.map((mask, column) => `<td><label><input type="checkbox" data-store-row="${index}" data-store-column="${column}" aria-label="Row ${index}, ${headers[column]}" ${value & mask ? 'checked' : ''}></label></td>`).join('')}</tr>`).join('')}</tbody>
       </table>
     </div>
     <p>Address ${readAddress} reads row ${physicalRow}. Output: <code>${word.slice(0, 2)} ${word.slice(2)}</code>.</p>
