@@ -30,3 +30,21 @@
 .lesson-links a[hidden] {
   display: none;
 }
+
+.guide .program-switches th,
+.guide .program-switches td {
+  padding: 2px;
+}
+
+.program-switches label {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+  cursor: pointer;
+}
+
+.program-switches input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
